@@ -23,7 +23,7 @@ type Doc = {
 const sr: Doc = {
   title: 'Politika privatnosti',
   updatedLabel: 'Poslednja izmena',
-  updated: '24. novembar 2026.',
+  updated: '29. novembar 2026.',
   back: 'Nazad na aplikaciju',
   switchLabel: 'Jezik',
   intro: `${APP} je aplikacija za vođenje streljačkih treninga. Ova stranica objašnjava koje podatke čuvamo, zašto i šta možete da uradite sa njima.`,
@@ -59,7 +59,7 @@ const sr: Doc = {
         <li>Supabase: baza podataka, prijava i čuvanje fajlova.</li>
         <li>Vercel: hosting aplikacije.</li>
         <li>Google: prijava preko Google naloga (samo ime i e-pošta) i, ako to izričito dozvolite, uvoz pulsa iz Google Health (opisano ispod).</li>
-        <li>Servis za slanje e-pošte: obaveštenja administratoru o novim nalozima.</li>
+        <li>Servis za slanje e-pošte: obaveštenja administratoru o novim nalozima i link za novu lozinku na vašu adresu.</li>
         <li>SIUS Shooting Sports Cloud: ako to izričito zatražite, uvoz vaših treninga sa SIUS meta i javnih rezultata takmičenja (opisano ispod).</li>
       </ul>
       <p>
@@ -145,7 +145,7 @@ const sr: Doc = {
 const en: Doc = {
   title: 'Privacy Policy',
   updatedLabel: 'Last updated',
-  updated: 'November 24, 2026',
+  updated: 'November 29, 2026',
   back: 'Back to the app',
   switchLabel: 'Language',
   intro: `${APP} is a training log for sport shooters. This page explains what data we keep, why, and what you can do with it.`,
@@ -183,7 +183,7 @@ const en: Doc = {
         <li>Supabase: database, authentication and file storage.</li>
         <li>Vercel: hosting.</li>
         <li>Google: sign-in with a Google account (name and email only) and, if you explicitly allow it, heart-rate import from Google Health (described below).</li>
-        <li>An email delivery service: notifications to the administrator about new accounts.</li>
+        <li>An email delivery service: notifications to the administrator about new accounts, and the link for a new password sent to your address.</li>
         <li>SIUS Shooting Sports Cloud: if you explicitly ask for it, import of your trainings on SIUS targets and of public competition results (described below).</li>
       </ul>
       <p>

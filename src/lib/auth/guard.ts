@@ -30,6 +30,8 @@ export function decideRoute(pathname: string, profile: SessionProfile | null, si
   if (isUnder(pathname, '/ubaci')) return { allow: true };
   // The e-mailed approval link is authorized by its own signature, so the admin needs no sign-in.
   if (isUnder(pathname, '/odobrenje')) return { allow: true };
+  // A forgotten password is for whoever cannot get in; the e-mailed token authorizes the change.
+  if (isUnder(pathname, '/zaboravljena-lozinka') || isUnder(pathname, '/nova-lozinka')) return { allow: true };
   // Privacy policy is public: Google's consent screen and signed-out visitors must reach it.
   if (isUnder(pathname, '/privatnost') || isUnder(pathname, '/privacy')) return { allow: true };
   // Public homepage for signed-out visitors (Google's verification review included). Signed-in users go on to HOME below.

@@ -44,6 +44,51 @@ export async function register(_: FormState, form: FormData): Promise<FormState>
   redirect('/cekanje-odobrenja');
 }
 
+export type ResetState = { sent: true } | undefined;
+
+/**
+ * Asks Supabase to mail a recovery link. The answer is the same whatever happens, so the page does not
+ * reveal which addresses have an account.
+ */
+export async function requestPasswordReset(_: ResetState, form: FormData): Promise<ResetState> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(String(form.get('email') ?? '').trim());
+  // Status and code only: the message may name the address.
+  if (error) console.error('password reset mail failed', error.status, error.code);
+  return { sent: true };
+}
+
+export type NewPasswordState =
+  | { error: 'passwordShort' | 'passwordMismatch' | 'linkExpired' | 'passwordRejected' }
+  | undefined;
+
+/**
+ * Sets a new password from the e-mailed link. Only the link's token authorizes this, never an existing
+ * session, and the token is spent only once the typed password is acceptable.
+ */
+export async function setNewPassword(_: NewPasswordState, form: FormData): Promise<NewPasswordState> {
+  const password = String(form.get('password') ?? '');
+  if (password.length < 8) return { error: 'passwordShort' };
+  if (password !== String(form.get('confirm') ?? '')) return { error: 'passwordMismatch' };
+  const tokenHash = String(form.get('token_hash') ?? '');
+  if (!tokenHash) return { error: 'linkExpired' };
+  const supabase = await createClient();
+  const { error: link } = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: tokenHash });
+  if (link) {
+    console.error('recovery link refused', link.status, link.code);
+    return { error: 'linkExpired' };
+  }
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error && error.code !== 'same_password') {
+    console.error('password update failed', error.status, error.code);
+    // The link is spent, so do not leave its session behind.
+    await supabase.auth.signOut({ scope: 'local' });
+    return { error: 'passwordRejected' };
+  }
+  await supabase.auth.signOut({ scope: 'others' });
+  redirect(HOME);
+}
+
 /** Approve or reject from the e-mail link. The signature is the authorization; only pending accounts change. */
 export async function decideByLink(form: FormData): Promise<void> {
   const id = String(form.get('id') ?? '');

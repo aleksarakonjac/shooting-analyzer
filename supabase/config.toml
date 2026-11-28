@@ -231,6 +231,11 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# Used locally; the hosted project takes the same subject and body by hand (docs/supabase-setup.md).
+[auth.email.template.recovery]
+subject = "Nova lozinka za ZeroIn"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true

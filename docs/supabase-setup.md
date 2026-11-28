@@ -20,6 +20,20 @@ Use a separate project for development, never one holding real data. Nothing bel
    Expect `UPDATE 1`. Do not use `admin_set_profile` here: it is for the app and fails in the SQL editor
    ("admin only"), because the editor has no signed-in user (`auth.uid()` is null).
 
+## Forgotten password
+
+Supabase sends the recovery mail through Resend. Do this before deploying the code. Without your own SMTP, Supabase's
+built-in mailer does not deliver to ordinary users.
+
+1. Authentication → Emails → SMTP settings, enable custom SMTP: host `smtp.resend.com`, port `465`, username `resend`,
+   password: a Resend API key, sender: an address on the domain verified in Resend. The setting applies to every
+   Supabase auth mail.
+2. Authentication → Emails → Templates → Reset password: subject `Nova lozinka za ZeroIn`, body from
+   `supabase/templates/recovery.html`. The default body does not work with this app: its link opens only in the
+   browser that asked for it.
+3. Authentication → URL Configuration: Site URL is the production address, without a trailing slash. The mail link is
+   built from it.
+
 ## Google sign-in
 
 1. Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application). Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
