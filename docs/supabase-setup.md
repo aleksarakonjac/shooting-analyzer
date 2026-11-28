@@ -33,6 +33,8 @@ built-in mailer does not deliver to ordinary users.
    browser that asked for it.
 3. Authentication → URL Configuration: Site URL is the production address, without a trailing slash. The mail link is
    built from it.
+4. Password rules (in the Email provider settings): minimum length no higher than 8, no required character classes. The app
+   checks only the length before it spends the link, so a stricter rule makes the user ask for a new mail.
 
 ## Google sign-in
 

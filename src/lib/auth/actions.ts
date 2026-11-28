@@ -85,7 +85,9 @@ export async function setNewPassword(_: NewPasswordState, form: FormData): Promi
     await supabase.auth.signOut({ scope: 'local' });
     return { error: 'passwordRejected' };
   }
-  await supabase.auth.signOut({ scope: 'others' });
+  const { error: others } = await supabase.auth.signOut({ scope: 'others' });
+  // The password is already changed, so this does not stop the user.
+  if (others) console.error('sign-out of other devices failed', others.status, others.code);
   redirect(HOME);
 }
 
@@ -98,13 +100,19 @@ export async function decideByLink(form: FormData): Promise<void> {
   if (!verifyApproval(id, sig, process.env.SUPABASE_SERVICE_ROLE_KEY)) redirect(back);
   const admin = createAdminClient();
   if (!admin) redirect(back);
-  const { data: p } = await admin.from('profiles').select('requested_role').eq('id', id).eq('status', 'pending').maybeSingle();
+  const { data: p, error: unread } = await admin.from('profiles').select('requested_role').eq('id', id).eq('status', 'pending').maybeSingle();
+  let failure = unread;
   if (p) {
-    await admin
+    const { error } = await admin
       .from('profiles')
       .update(approve ? { role: p.requested_role, status: 'active' } : { status: 'disabled' })
       .eq('id', id)
       .eq('status', 'pending');
+    failure = error;
+  }
+  if (failure) {
+    console.error('approval decision failed', failure.code, failure.message);
+    redirect(`${back}&greska=1`);
   }
   redirect(back);
 }
