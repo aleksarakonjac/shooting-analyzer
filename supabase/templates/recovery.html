@@ -1,4 +1,67 @@
-<h2>Nova lozinka</h2>
-<p>Zatražena je nova lozinka za vaš ZeroIn nalog.</p>
-<p><a href="{{ .SiteURL }}/nova-lozinka?token_hash={{ .TokenHash }}">Postavi novu lozinku</a></p>
-<p>Ako to niste tražili, zanemarite ovu poruku. Lozinka ostaje ista.</p>
+<!doctype html>
+<html lang="sr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Nova lozinka za ZeroIn</title>
+</head>
+<body style="margin:0; padding:0; background-color:#e9edf5;">
+  <div style="display:none; max-height:0; overflow:hidden; opacity:0;">Link za postavljanje nove lozinke na vašem ZeroIn nalogu.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#e9edf5" style="background-color:#e9edf5;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+
+          <!-- header -->
+          <tr>
+            <td align="center" bgcolor="#0b1530" style="background-color:#0b1530; border-radius:8px 8px 0 0; padding:16px 24px;">
+              <img src="https://zeroin.pro/logo-wordmark.png" width="168" height="56" alt="ZeroIn" style="display:block; border:0; margin:0 auto; width:168px; max-width:100%; height:auto; color:#f3f6fc; font-size:20px; font-weight:bold;">
+            </td>
+          </tr>
+          <tr>
+            <td height="4" bgcolor="#39c6f0" style="background-color:#39c6f0; height:4px; line-height:4px; font-size:0;">&nbsp;</td>
+          </tr>
+
+          <!-- body -->
+          <tr>
+            <td bgcolor="#ffffff" style="background-color:#ffffff; padding:32px 32px 28px; color:#1b2440; font-size:16px; line-height:24px;">
+              <h1 style="margin:0 0 16px; font-size:24px; line-height:30px; color:#0b1530;">Nova lozinka</h1>
+              <p style="margin:0 0 24px;">Zatražena je nova lozinka za vaš ZeroIn nalog. Pritisnite dugme i unesite novu lozinku.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 24px;">
+                <tr>
+                  <td align="center" bgcolor="#0b1530" style="background-color:#0b1530; border-radius:6px;">
+                    <a href="{{ .SiteURL }}/nova-lozinka?token_hash={{ .TokenHash }}" style="display:inline-block; padding:14px 28px; font-size:16px; line-height:20px; font-weight:bold; color:#ffffff; text-decoration:none;">Postavi novu lozinku</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0; font-size:14px; line-height:21px; color:#4a5675;">Link važi ograničeno vreme i može se iskoristiti jednom.</p>
+            </td>
+          </tr>
+
+          <!-- fallback link -->
+          <tr>
+            <td bgcolor="#ffffff" style="background-color:#ffffff; padding:0 32px 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="border-top:1px solid #dde3ef; padding-top:20px; font-size:13px; line-height:19px; color:#4a5675;">
+                    Ako dugme ne radi, otvorite ovu adresu u pregledaču:<br>
+                    <a href="{{ .SiteURL }}/nova-lozinka?token_hash={{ .TokenHash }}" style="color:#0a6f93; word-break:break-all;">{{ .SiteURL }}/nova-lozinka?token_hash={{ .TokenHash }}</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- footer -->
+          <tr>
+            <td align="center" bgcolor="#f5f7fb" style="background-color:#f5f7fb; border-radius:0 0 8px 8px; padding:20px 32px; font-size:13px; line-height:19px; color:#5a6685;">
+              Ako ovo niste tražili, zanemarite poruku. Lozinka ostaje ista.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

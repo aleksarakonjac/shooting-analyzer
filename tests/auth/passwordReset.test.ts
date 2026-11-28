@@ -69,11 +69,12 @@ describe('setNewPassword', () => {
   });
 
   it('saves the password as typed, signs out other devices and goes home', async () => {
-    await expect(setNewPassword(undefined, entry({ password: ' lozinka1 ', confirm: ' lozinka1 ' }))).rejects.toThrow(
+    const typed = ' with spaces around ';
+    await expect(setNewPassword(undefined, entry({ password: typed, confirm: typed }))).rejects.toThrow(
       'REDIRECT:/sesije',
     );
     expect(auth.verifyOtp).toHaveBeenCalledWith({ type: 'recovery', token_hash: 'hash' });
-    expect(auth.updateUser).toHaveBeenCalledWith({ password: ' lozinka1 ' });
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: typed });
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'others' });
   });
 
