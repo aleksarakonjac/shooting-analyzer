@@ -54,6 +54,11 @@ export function AuthForm({ mode, action }: Props) {
           />
           {!login && <small>{t.passwordHint}</small>}
         </label>
+        {login && (
+          <p className="auth__switch">
+            <Link href="/zaboravljena-lozinka">{t.forgot}</Link>
+          </p>
+        )}
         {state?.error && <p role="alert">{t[state.error as 'badCredentials' | 'registerFailed']}</p>}
         <button type="submit" disabled={pending}>{login ? t.submitLogin : t.submitRegister}</button>
         <button type="submit" formAction={signInWithGoogle} formNoValidate className="button--google">

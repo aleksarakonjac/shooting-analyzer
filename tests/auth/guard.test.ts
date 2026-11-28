@@ -77,3 +77,14 @@ describe('club upload page', () => {
     expect(decideRoute('/ubacivanje', null, false)).toEqual({ redirect: '/login' });
   });
 });
+
+describe('forgotten password pages', () => {
+  it.each(['/zaboravljena-lozinka', '/nova-lozinka'])('opens %s signed out and signed in, whatever the account state', (path) => {
+    expect(decideRoute(path, null, false)).toEqual({ allow: true });
+    expect(decideRoute(path, null, true)).toEqual({ allow: true });
+    expect(decideRoute(path, p('shooter', 'active'), true)).toEqual({ allow: true });
+    expect(decideRoute(path, p('shooter', 'pending'), true)).toEqual({ allow: true });
+    expect(decideRoute(path, p('coach', 'disabled'), true)).toEqual({ allow: true });
+    expect(decideRoute(path, { ...p('shooter', 'pending'), onboarded: false }, true)).toEqual({ allow: true });
+  });
+});
