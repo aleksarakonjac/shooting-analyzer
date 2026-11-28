@@ -78,6 +78,13 @@ describe('setNewPassword', () => {
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'others' });
   });
 
+  it('logs a failed sign-out of other devices and still finishes', async () => {
+    auth.signOut.mockResolvedValue({ error: { status: 500, code: 'unexpected_failure' } });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(setNewPassword(undefined, entry())).rejects.toThrow('REDIRECT:/sesije');
+    expect(log).toHaveBeenCalledWith('sign-out of other devices failed', 500, 'unexpected_failure');
+  });
+
   it('counts the old password typed again as done', async () => {
     auth.updateUser.mockResolvedValue({ error: { status: 422, code: 'same_password' } });
     await expect(setNewPassword(undefined, entry())).rejects.toThrow('REDIRECT:/sesije');

@@ -2,10 +2,13 @@ import { Suspense } from 'react';
 import { sr } from '@/lib/i18n/sr';
 import { verifyApproval } from '@/lib/auth/approvalToken';
 import { decideByLink } from '@/lib/auth/actions';
+import { readApprovalRequest } from '@/lib/auth/approvalRequest';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { Wordmark } from '@/components/Wordmark';
 
-export default function ApprovalLinkPage({ searchParams }: { searchParams: Promise<{ id?: string; sig?: string }> }) {
+type Search = Promise<{ id?: string; sig?: string; greska?: string }>;
+
+export default function ApprovalLinkPage({ searchParams }: { searchParams: Search }) {
   return (
     <main className="auth">
       <div className="auth__brand"><Wordmark /></div>
@@ -19,11 +22,13 @@ export default function ApprovalLinkPage({ searchParams }: { searchParams: Promi
   );
 }
 
-async function Body({ searchParams }: { searchParams: Promise<{ id?: string; sig?: string }> }) {
-  const { id = '', sig = '' } = await searchParams;
+async function Body({ searchParams }: { searchParams: Search }) {
+  const { id = '', sig = '', greska } = await searchParams;
   const admin = createAdminClient();
   if (!admin || !verifyApproval(id, sig, process.env.SUPABASE_SERVICE_ROLE_KEY)) return <p role="alert">{sr.admin.linkInvalid}</p>;
-  const { data: p } = await admin.from('profiles').select('display_name, status, role, requested_role').eq('id', id).maybeSingle();
+  const request = await readApprovalRequest(admin, id);
+  if (request.failed) return <p role="alert">{sr.admin.linkError}</p>;
+  const p = request.profile;
   if (!p) return <p role="alert">{sr.admin.linkInvalid}</p>;
   if (p.status === 'active') return <p>{sr.admin.linkApproved} ({p.role === 'coach' ? sr.auth.roleCoach : sr.auth.roleShooter})</p>;
   if (p.status === 'disabled') return <p>{sr.admin.linkRejected}</p>;
@@ -39,6 +44,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ id?: string; sig
         <br />
         {p.requested_role === 'coach' ? sr.admin.requestedCoach : sr.admin.requestedShooter}
       </p>
+      {greska && <p role="alert">{sr.admin.linkNotSaved}</p>}
       <button type="submit" name="decision" value="approve">{sr.admin.approve}</button>
       <button type="submit" name="decision" value="reject" className="button--danger">{sr.admin.reject}</button>
     </form>
