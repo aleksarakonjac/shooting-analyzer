@@ -15,6 +15,45 @@ export type ScattState =
   | { status: 'error' }
   | { status: 'ready'; byShot: Map<number, ShotAnalysis>; file: ScattTraceFile; caliberMm: number; stability: number };
 
+type Ready = Extract<ScattState, { status: 'ready' }>;
+
+/**
+ * Decoded sessions kept while the app is open: stored files never change (they are named by content), and opening
+ * a report again (back, or from the list) then needs no download and no decoding. A few, as traces take memory.
+ */
+const KEEP = 4;
+const decoded = new Map<string, Promise<Ready>>();
+const finished = new Map<string, Ready>();
+
+function decode(path: string, target: ReturnType<typeof scattTargetFor>): Promise<Ready> {
+  const key = `${path}#${target.id}`;
+  const hit = decoded.get(key);
+  if (hit) return hit;
+  const job = (async (): Promise<Ready> => {
+    const files = await Promise.all(
+      path.split('|').map(async (p) => {
+        const { data } = await createClient().storage.from('source-files').download(p);
+        if (!data) throw new Error('no file');
+        return readScattTraces(new Uint8Array(await data.arrayBuffer()), scattBrowserOptions);
+      }),
+    );
+    const file = mergeScattTraces(files);
+    const rows = await analyseShots(file, target);
+    const match = rows.filter((r) => r.match && !r.missed).map((r) => r.shotMs);
+    const ready: Ready = { status: 'ready', byShot: new Map(rows.map((r) => [r.shotId, r])), file, caliberMm: target.caliber, stability: intervalStability(match) };
+    finished.set(key, ready);
+    return ready;
+  })();
+  decoded.set(key, job);
+  job.catch(() => decoded.delete(key));
+  while (decoded.size > KEEP) {
+    const oldest = decoded.keys().next().value as string;
+    decoded.delete(oldest);
+    finished.delete(oldest);
+  }
+  return job;
+}
+
 /** Downloads the stored SCATT files (one match can span several) and decodes their aim traces into per-shot positions and metrics. */
 export function useScattAnalysis(paths: string[], discipline: DisciplineId): ScattState {
   const path = paths.length ? paths.join('|') : null;
@@ -24,34 +63,21 @@ export function useScattAnalysis(paths: string[], discipline: DisciplineId): Sca
   useEffect(() => {
     if (path === null) return;
     let alive = true;
-    (async () => {
-      try {
-        const files = await Promise.all(
-          path.split('|').map(async (p) => {
-            const { data } = await createClient().storage.from('source-files').download(p);
-            if (!data) throw new Error('no file');
-            return readScattTraces(new Uint8Array(await data.arrayBuffer()), scattBrowserOptions);
-          }),
-        );
-        const file = mergeScattTraces(files);
-        const rows = await analyseShots(file, target);
-        const match = rows.filter((r) => r.match && !r.missed).map((r) => r.shotMs);
-        if (alive)
-          setState({
-            path,
-            value: { status: 'ready', byShot: new Map(rows.map((r) => [r.shotId, r])), file, caliberMm: target.caliber, stability: intervalStability(match) },
-          });
-      } catch {
-        if (alive) setState({ path, value: { status: 'error' } });
-      }
-    })();
+    decode(path, target).then(
+      (value) => alive && setState({ path, value }),
+      () => alive && setState({ path, value: { status: 'error' } }),
+    );
     return () => {
       alive = false;
     };
   }, [path, target]);
 
   if (path === null) return { status: 'none' };
-  if (state?.path !== path) return { status: 'loading' };
+  if (state?.path !== path) {
+    // Decoded before in this visit to the app: shown at once.
+    const kept = finished.get(`${path}#${target.id}`);
+    return kept ?? { status: 'loading' };
+  }
   return state.value;
 }
 

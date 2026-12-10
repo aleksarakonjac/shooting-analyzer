@@ -11,7 +11,7 @@ import { CalendarIcon, ClockIcon, PinIcon, TrophyIcon } from '@/components/ui/ic
 import { LanePlate } from '@/components/LanePlate';
 import { ReportWorkspace } from '@/components/report/ReportWorkspace';
 import { MoreMenu } from '@/components/report/MoreMenu';
-import { getSessionProfile } from '@/lib/auth/session';
+import { getAuthUser, getSessionProfile } from '@/lib/auth/session';
 import { DISCIPLINES } from '@/lib/domain/disciplines';
 import type { DisciplineId } from '@/lib/domain/types';
 import { isFinalDiscipline } from '@/lib/finals/format';
@@ -54,22 +54,25 @@ const SOURCE_LABEL: Record<string, string> = { sius_csv: 'SIUS CSV', sius_pdf: '
 
 async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ izmena?: string; greska?: string }> }) {
   const [{ id }, { izmena, greska }] = await Promise.all([params, searchParams]);
-  const profile = await getSessionProfile();
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  const replayPrefs = (auth.user?.user_metadata as { replay_prefs?: unknown } | undefined)?.replay_prefs;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { data } = await supabase
-    .from('trainings')
-    .select(
-      'id,shooter_id,name,discipline,trained_on,place,notes,started_at,ended_at,kind,stage,tz,events(id,name),' +
-        'matches(id,label,align_state,selection,series(id,idx,position,total,total_decimal,mpi_x,mpi_y,group_mm,shots(id,idx,value,inner,direction,x,y,t_ms,scatt_shot_id))),' +
-        'hr_samples_ref(offset_ms,zone),source_files(kind,storage_path),' +
-        'finals(id,placement,eliminated_after_shot,created_at,final_shots(idx,stage_idx,value))',
-    )
-    .eq('id', id)
-    .is('deleted_at', null)
-    .maybeSingle();
+  const supabase = await createClient();
+  // Independent reads go out together: each is a round trip to the database.
+  const [profile, user, { data }] = await Promise.all([
+    getSessionProfile(),
+    getAuthUser(),
+    supabase
+      .from('trainings')
+      .select(
+        'id,shooter_id,name,discipline,trained_on,place,notes,started_at,ended_at,kind,stage,tz,events(id,name),' +
+          'matches(id,label,align_state,selection,series(id,idx,position,total,total_decimal,mpi_x,mpi_y,group_mm,shots(id,idx,value,inner,direction,x,y,t_ms,scatt_shot_id))),' +
+          'hr_samples_ref(offset_ms,zone),source_files(kind,storage_path),' +
+          'finals(id,placement,eliminated_after_shot,created_at,final_shots(idx,stage_idx,value))',
+      )
+      .eq('id', id)
+      .is('deleted_at', null)
+      .maybeSingle(),
+  ]);
+  const replayPrefs = (user?.user_metadata as { replay_prefs?: unknown } | undefined)?.replay_prefs;
   const tr = data as unknown as TrainingRow | null;
   if (!tr) notFound();
 
@@ -82,24 +85,26 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
   // A training holds one match in practice; a second match would follow the first in the same board.
   const match = tr.matches[0] ?? null;
   const mismatch = match ? storedMismatch(match.selection, match.series.reduce((n, se) => n + se.shots.length, 0)) : null;
-  // The pip rule is the viewer's own display setting.
-  const { data: me } = profile ? await supabase.from('profiles').select('pip_top').eq('id', profile.id).maybeSingle() : { data: null };
-  // Shot comments are read apart from the report, so the report still opens where the comment column does not exist yet.
   const shotIds = tr.matches.flatMap((m) => m.series.flatMap((se) => se.shots.flatMap((sh) => (sh.id ? [sh.id] : []))));
-  const { data: commentRows, error: commentError } = shotIds.length
-    ? await supabase.from('shots').select('id, comment').in('id', shotIds)
-    : { data: [] as { id: string; comment: string | null }[], error: null };
+  const matchIds = tr.matches.map((m) => m.id);
+  const [{ data: me }, { data: commentRows, error: commentError }, { data: decimalRows }, { data: sighterRows }] = await Promise.all([
+    // The pip rule is the viewer's own display setting.
+    profile ? supabase.from('profiles').select('pip_top').eq('id', profile.id).maybeSingle() : Promise.resolve({ data: null }),
+    // Shot comments are read apart from the report, so the report still opens where the comment column does not exist yet.
+    shotIds.length
+      ? supabase.from('shots').select('id, comment').in('id', shotIds)
+      : Promise.resolve({ data: [] as { id: string; comment: string | null }[], error: null }),
+    // Decimals and sighters (SIUS Cloud) are read apart too, so the report opens before migration 0030 has run.
+    shotIds.length
+      ? supabase.from('shots').select('id, value_decimal').in('id', shotIds)
+      : Promise.resolve({ data: [] as { id: string; value_decimal: number | string | null }[] }),
+    matchIds.length
+      ? supabase.from('sighter_shots').select('before_series, position, idx, value, value_decimal, inner, t_ms').in('match_id', matchIds).order('idx')
+      : Promise.resolve({ data: [] as RawSighter[] }),
+  ]);
   const commentsEnabled = !commentError;
   const commentOf = new Map((commentRows ?? []).map((r) => [r.id as string, (r.comment as string | null) ?? '']));
-  // Decimals and sighters (SIUS Cloud) are read apart too, so the report opens before migration 0030 has run.
-  const { data: decimalRows } = shotIds.length
-    ? await supabase.from('shots').select('id, value_decimal').in('id', shotIds)
-    : { data: [] as { id: string; value_decimal: number | string | null }[] };
   const decimalOf = new Map((decimalRows ?? []).map((r) => [r.id as string, r.value_decimal as number | string | null]));
-  const matchIds = tr.matches.map((m) => m.id);
-  const { data: sighterRows } = matchIds.length
-    ? await supabase.from('sighter_shots').select('before_series, position, idx, value, value_decimal, inner, t_ms').in('match_id', matchIds).order('idx')
-    : { data: [] as RawSighter[] };
   const series = tr.matches.flatMap((m) => m.series).map((se) => ({
     ...se,
     shots: se.shots.map((sh) => ({ ...sh, comment: sh.id ? commentOf.get(sh.id) ?? '' : '', value_decimal: sh.id ? decimalOf.get(sh.id) ?? null : null })),

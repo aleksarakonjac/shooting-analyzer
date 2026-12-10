@@ -16,16 +16,20 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data: auth } = await supabase.auth.getUser();
+  // getClaims verifies the session token here, without a round trip to the auth server, when the project signs
+  // tokens with asymmetric keys (Supabase: JWT signing keys); with the legacy shared secret it asks the server as
+  // getUser did. It also refreshes an expired session, as before. This runs before every page and prefetch.
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = typeof claims?.claims?.sub === 'string' ? claims.claims.sub : null;
   let profile: SessionProfile | null = null;
-  if (auth.user) {
-    const { data } = await supabase.from('profiles').select('id, role, status, tz, onboarded_at').eq('id', auth.user.id).maybeSingle();
+  if (userId) {
+    const { data } = await supabase.from('profiles').select('id, role, status, tz, onboarded_at').eq('id', userId).maybeSingle();
     profile = data
       ? { id: data.id, role: data.role, status: data.status, tz: data.tz, onboarded: data.onboarded_at !== null }
       : null;
   }
 
-  const decision = decideRoute(request.nextUrl.pathname, profile, Boolean(auth.user));
+  const decision = decideRoute(request.nextUrl.pathname, profile, userId !== null);
   if ('redirect' in decision) {
     const redirect = NextResponse.redirect(new URL(decision.redirect, request.url));
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
