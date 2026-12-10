@@ -577,9 +577,16 @@ function ReportBoard({
         <>
           {/* Only on a phone held sideways (CSS): the target beside the list, or the full width for the list and charts.
               The arrow points where the target goes: left to tuck it away, right to bring it back. */}
-          <button type="button" className="button--quiet ws__pin-toggle" onClick={toggleTarget} aria-pressed={!targetOff}>
+          <button
+            type="button"
+            className="button--quiet ws__pin-toggle"
+            onClick={toggleTarget}
+            aria-pressed={!targetOff}
+            aria-label={targetOff ? t.showTarget : t.hideTarget}
+            title={targetOff ? t.showTarget : t.hideTarget}
+          >
             {targetOff ? <ChevronRight /> : <ChevronLeft />}
-            {targetOff ? t.showTarget : t.hideTarget}
+            <span className="ws__pin-label">{targetOff ? t.showTarget : t.hideTarget}</span>
           </button>
           <button
             type="button"

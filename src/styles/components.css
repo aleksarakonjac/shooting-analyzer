@@ -1951,6 +1951,41 @@ button.hr-align__toggle:hover:not(:disabled) { color: var(--ink); background: va
   .ws--tabbed .target svg { min-height: 0; }
 }
 
+/* Report on a phone on its side: one fixed screen. The rail, the strip and the tabs stay where they are; only the open
+   tab scrolls (the pinned target stays too), so tapping a tab never moves the page. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .shell__main:has(> .ws--pinned, > .ws--tabbed), .shell__main:has(.ws--pinned, .ws--tabbed) { height: 100dvh; min-height: 0; overflow: hidden; }
+  .ws--pinned, .ws--tabbed {
+    height: calc(100dvh - var(--safe-t) - var(--safe-b)); min-height: 0; overflow: hidden;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .ws--pinned > .ws__tabs:not([hidden]), .ws--tabbed > .ws__tabs:not([hidden]) { position: relative; top: auto; }
+  .ws--pinned .ws__grid > .panel[data-active]:not([data-pinned]) { height: 100%; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+  .ws--pinned .ws__grid > .panel[data-pinned] { position: relative; top: auto; height: 100%; }
+  .ws--tabbed > .ws__grid { min-height: 0; overflow: hidden; }
+  .ws--tabbed .ws__grid > .panel[data-active] { height: 100%; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+  .ws--tabbed .ws__grid > .panel[data-panel='target'][data-active] { height: 100%; overflow: hidden; }
+  .ws--pinned .ws__grid .board__row, .ws--tabbed .ws__grid .board__row { top: 0; }
+  /* The strip is one line: the title gives way, the hide-target button is its arrow alone */
+  .ws--pinned > .ws__strip, .ws--tabbed > .ws__strip { flex-wrap: nowrap; min-height: 0; padding-block: var(--space-1); }
+  .ws--pinned .ws__head--session, .ws--tabbed .ws__head--session { min-width: 0; }
+  .ws--pinned .ws__facts, .ws--tabbed .ws__facts { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  .ws__pin-label { display: none; }
+  .ws__pin-toggle { padding: 0 var(--space-2); }
+  .ws--pinned .ws__strip-end, .ws--tabbed .ws__strip-end { gap: var(--space-2); }
+  .ws--pinned .ws__toggle, .ws--tabbed .ws__toggle { padding: 0 var(--space-2); }
+
+  /* The rail: narrower, and it never scrolls; the links share its height when it is short */
+  :root { --pl-rail: calc(3.5rem + var(--safe-l)); }
+  .shell__rail, .shell[data-collapsed] .shell__rail { overflow: hidden; }
+  .shell__nav { flex: 1 1 auto; min-height: 0; }
+  .shell__link, .shell__nav .shell__link, .shell__account .shell__link, .shell__out button,
+  .shell[data-collapsed] .shell__link, .shell[data-collapsed] .shell__out button {
+    flex: 0 1 3.5rem; min-height: 2.5rem; font-size: 0.625rem; letter-spacing: 0;
+  }
+  .shell__nav .shell__link[href='/trening/novi'] { flex: 0 1 3.75rem; min-height: 3rem; padding-block: 14px 8px; }
+}
+
 /* Hide / show the target (phone on its side): one view transition. The target wipes away into the rail on the left
    and the strip, tabs and the open panel widen over its place; showing it runs the same path back. */
 @media (orientation: landscape) and (max-height: 520px) {
