@@ -59,7 +59,7 @@ describe('alignment with a SIUS shot SCATT missed', () => {
     render(form());
     await waitFor(() => expect(screen.getByText(/3 SCATT meč pogodaka \(2 probnih se ne gleda\)/)).toBeTruthy());
     // Three match shots for four SIUS shots: one SIUS shot more.
-    expect(screen.getByText(/SIUS ima 1 pogodaka više/)).toBeTruthy();
+    expect(screen.getAllByText(/SIUS ima 1 pogodaka više/)[0]).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Potvrdi' })).toBeNull();
 
     const no = screen.getByRole('textbox', { name: 'SIUS pogodak broj' }) as HTMLInputElement;
@@ -77,15 +77,17 @@ describe('alignment with a SIUS shot SCATT missed', () => {
     expect(draft.confirmed).toBe(true);
   });
 
-  it('asks on saving when counts differ, and merges as it is (SCATT stopped before the end)', async () => {
+  it('saves as it is when counts differ, without asking (SCATT stopped before the end)', async () => {
     render(form());
-    await waitFor(() => expect(screen.getByText(/SIUS ima 1 pogodaka više/)).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText(/SIUS ima 1 pogodaka više/)[0]).toBeTruthy());
+    // The adjustments stay on offer, and the header says it will be saved as it is.
+    expect(screen.getByRole('button', { name: 'Spoji kako jeste' })).toBeTruthy();
+    expect(screen.getByText(/Sačuvaće se kako jeste/)).toBeTruthy();
+    const save = screen.getByRole('button', { name: /^Sačuvaj/ }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
     fireEvent.submit(document.getElementById('new-training')!);
-    const ask = await screen.findByRole('alertdialog');
-    expect(ask.textContent).toContain('ne poklapa');
-    expect(saveTraining).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Spoji kako jeste i sačuvaj' }));
     await waitFor(() => expect(saveTraining).toHaveBeenCalled());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     const draft = saveTraining.mock.calls[0][0];
     // The three SCATT shots go to SIUS shots 1-3; the fourth SIUS shot has none.
     expect(draft.selection).toMatchObject({ kind: 'first', n: 4, matchOnly: true, missingSius: [4] });
@@ -94,7 +96,7 @@ describe('alignment with a SIUS shot SCATT missed', () => {
 
   it('offers merging as it is in the alignment too', async () => {
     render(form());
-    await waitFor(() => expect(screen.getByText(/SIUS ima 1 pogodaka više/)).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText(/SIUS ima 1 pogodaka više/)[0]).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Spoji kako jeste' }));
     await waitFor(() => expect(screen.getByText('Broj pogodaka se poklapa.')).toBeTruthy());
     expect(screen.getByText('Pogodak 4')).toBeTruthy();

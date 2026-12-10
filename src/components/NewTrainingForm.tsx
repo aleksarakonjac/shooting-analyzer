@@ -158,8 +158,6 @@ export function NewTrainingForm({
   // SIUS match shots (1-based, SIUS order) that SCATT did not record.
   const [missing, setMissing] = useState<number[]>([]);
   const [missingNo, setMissingNo] = useState(1);
-  // Saving with SIUS and SCATT counts that differ: asks to adjust or to merge as it is.
-  const [askAlign, setAskAlign] = useState(false);
 
   const [errors, setErrors] = useState<{ sius?: string; scatt?: string; hr?: string; save?: string }>({});
   const [askEmpty, setAskEmpty] = useState(false);
@@ -513,7 +511,6 @@ export function NewTrainingForm({
     if (!disciplineId) return;
     setSaving(true);
     setAskEmpty(false);
-    setAskAlign(false);
     setDupes(null);
     setErrors((e) => ({ ...e, save: undefined }));
     const range = toInstantRange(trainedOn, timeFrom, timeTo, venueTz, { from: foldFrom, to: foldTo });
@@ -625,9 +622,8 @@ export function NewTrainingForm({
     if (!disciplineId) return;
     const hasFinal = stage === 'finale' && finalDraft?.ok === true;
     if (!sius && !scatt && !hr && !hasFinal) setAskEmpty(true);
-    // Only a mismatch asks anything; counts that agree are saved as they are.
-    else if (sius && scatt && selection && (preview?.countMismatch ?? 0) !== 0) setAskAlign(true);
-    else proceed();
+    // Counts that differ never stop the save: what is not adjusted is merged as it is.
+    else proceed(sius && scatt && selection && (preview?.countMismatch ?? 0) !== 0 ? applyAsIs() : null);
   };
 
   if (saved) {
@@ -682,23 +678,6 @@ export function NewTrainingForm({
             <button type="button" onClick={() => void doSave()}>{t.dupYes}</button>
             <button type="button" className="button--quiet" onClick={() => setDupes(null)}>{t.emptyNo}</button>
           </div>
-        ) : askAlign ? (
-          <div role="alertdialog" aria-label={t.alignAsk} className="strip-confirm">
-            <p>
-              {t.alignAsk} <MismatchText mismatch={preview?.countMismatch ?? 0} />
-            </p>
-            <button type="button" onClick={() => proceed(applyAsIs())}>{t.asIsSave}</button>
-            <button
-              type="button"
-              className="button--quiet"
-              onClick={() => {
-                setAskAlign(false);
-                document.getElementById('entry-align')?.scrollIntoView({ block: 'start' });
-              }}
-            >
-              {t.alignAdjust}
-            </button>
-          </div>
         ) : askEmpty ? (
           <div role="alertdialog" aria-label={t.emptyConfirm} className="strip-confirm">
             <p>{t.emptyConfirm}</p>
@@ -711,6 +690,12 @@ export function NewTrainingForm({
           </button>
         )}
       </div>
+      {sius && scatt && selection && (preview?.countMismatch ?? 0) !== 0 && (
+        <p role="status" className="strip-alert">
+          <MismatchText mismatch={preview?.countMismatch ?? 0} /> {t.savedAsIs}{' '}
+          <a href="#entry-align">{t.alignAdjust}</a>
+        </p>
+      )}
       {restoring && <p role="status" className="strip-alert">{t.restoring}</p>}
       {errors.save && <p role="alert" className="strip-alert">{errors.save}</p>}
     </>
