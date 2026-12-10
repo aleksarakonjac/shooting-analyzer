@@ -58,3 +58,13 @@ describe('mergeScattTraces', () => {
     expect(() => mergeScattTraces([trace(1_000_000, 1, 1), b])).toThrow();
   });
 });
+
+describe('mergeScattData with overlapping exports', () => {
+  it('keeps a shot that is in both files once, from the earlier file', () => {
+    const first = data(1_000_000, [1, 2, 3]);
+    // The second export starts earlier in its own numbering but holds shot 3 of the first again (same instant).
+    const second: ScattData = { ...data(2_000_000, [1, 2]), shots: [{ id: 1, tMs: 1_003_000, flaggedMatch: true }, { id: 2, tMs: 2_002_000, flaggedMatch: true }] };
+    const merged = mergeScattData([first, second]);
+    expect(merged.shots.map((s) => s.id)).toEqual([1, 2, 3, 2 + ID_STRIDE]);
+  });
+});

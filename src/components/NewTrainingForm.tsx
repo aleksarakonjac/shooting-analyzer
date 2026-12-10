@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { proposeSelection, selectMatchShots, type MatchSelection } from '@/lib/alignment/align';
+import { expectedScattCount, proposeSelection, selectMatchShots, toMatchOnly, type MatchSelection } from '@/lib/alignment/align';
 import { DISCIPLINES } from '@/lib/domain/disciplines';
 import type { DisciplineId, ParsedSiusResult } from '@/lib/domain/types';
 import { sr } from '@/lib/i18n/sr';
@@ -159,6 +159,9 @@ export function NewTrainingForm({
 
   const [selection, setSelection] = useState<MatchSelection | undefined>();
   const [ignored, setIgnored] = useState<number[]>([]);
+  // SIUS match shots (1-based, SIUS order) that SCATT did not record.
+  const [missing, setMissing] = useState<number[]>([]);
+  const [missingNo, setMissingNo] = useState(1);
   const [confirmed, setConfirmed] = useState(false);
 
   const [errors, setErrors] = useState<{ sius?: string; scatt?: string; hr?: string; save?: string }>({});
@@ -172,29 +175,50 @@ export function NewTrainingForm({
   const hr = hrLoaded?.data.samples;
   const effectiveName = name.trim() || (disciplineId ? defaultTrainingName(trainedOn, disciplineId) : '');
 
-  const preview = useMemo(
-    () => (sius && scatt ? buildPreview(sius, scatt, selection, ignored) : undefined),
-    [sius, scatt, selection, ignored],
-  );
+  const siusCount = sius ? sius.series.reduce((a, x) => a + x.shots.length, 0) : 0;
+  // The selection as stored: with the SIUS shots SCATT missed.
+  const fullSelection = useMemo<MatchSelection | undefined>(() => {
+    if (!selection) return undefined;
+    const { missingSius: _old, ...rest } = selection;
+    void _old;
+    return missing.length ? { ...rest, missingSius: [...missing].sort((a, b) => a - b) } : rest;
+  }, [selection, missing]);
   const selectedScatt = useMemo(
-    () => (scatt && selection ? selectMatchShots(scatt.shots, selection) : []),
-    [scatt, selection],
+    () => (scatt && fullSelection ? selectMatchShots(scatt.shots, fullSelection) : []),
+    [scatt, fullSelection],
+  );
+  // Only shots inside the selection can be skipped; one left from an earlier selection would skew the saved count.
+  const ignoredInSel = useMemo(() => ignored.filter((id) => selectedScatt.some((x) => x.id === id)), [ignored, selectedScatt]);
+  const preview = useMemo(
+    () => (sius && scatt ? buildPreview(sius, scatt, fullSelection, ignoredInSel) : undefined),
+    [sius, scatt, fullSelection, ignoredInSel],
   );
 
   const changeSelection = (next: MatchSelection | undefined) => {
     setSelection(next);
     setConfirmed(false);
   };
+  /** SIUS shots SCATT missed: the count of SCATT shots to pick follows (N = SIUS shots less the missed ones). */
+  const changeMissing = (next: number[]) => {
+    setMissing(next);
+    setConfirmed(false);
+    if (selection) setSelection({ ...selection, n: expectedScattCount(siusCount, next) });
+  };
   const toggleIgnored = (id: number) => {
     setIgnored((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
     setConfirmed(false);
   };
 
-  /** Called whenever the SIUS result or SCATT file changes: fresh proposal, nothing confirmed. */
-  const repropose = (s: ParsedSiusResult | undefined, sc: ScattData | undefined) => {
+  /**
+   * Called whenever the SIUS result or SCATT file changes: fresh proposal, nothing confirmed. The SIUS shots
+   * SCATT missed stay when only SCATT files change (a second file of the same match), not with a new result.
+   */
+  const repropose = (s: ParsedSiusResult | undefined, sc: ScattData | undefined, keepMissing = false) => {
+    const miss = keepMissing ? missing : [];
     setIgnored([]);
+    setMissing(miss);
     setConfirmed(false);
-    setSelection(s && sc ? proposeSelection(s, sc) : undefined);
+    setSelection(s && sc ? proposeSelection(s, sc, miss) : undefined);
   };
 
   /** `withScatt` is the SCATT data to align with, for a caller that has just added some (its state is not here yet). */
@@ -265,7 +289,7 @@ export function NewTrainingForm({
       if (next.length === scattFiles.length) return scatt;
       const merged = mergeScattData(next.map((f) => f.data));
       setScattFiles(next);
-      repropose(sius, merged);
+      repropose(sius, merged, true);
       return merged;
     } catch {
       setErrors((e) => ({ ...e, scatt: t.unreadable }));
@@ -443,9 +467,11 @@ export function NewTrainingForm({
         }
         const sel = edit.selection;
         if (sel) {
-          const { ignoredScattIds, ...rest } = sel;
-          setSelection(rest);
+          const { ignoredScattIds, missingSius, ...rest } = sel;
+          // Saved before probes were left out: read over match shots when that picks the same shots.
+          setSelection(scattMerged ? toMatchOnly(scattMerged.shots, rest) : rest);
           setIgnored(ignoredScattIds ?? []);
+          setMissing(missingSius ?? []);
           setConfirmed(edit.confirmed);
         } else {
           const s = siusP?.parsed ?? edit.storedSius ?? undefined;
@@ -470,7 +496,7 @@ export function NewTrainingForm({
   const removeScatt = (sha: string) => {
     const next = scattFiles.filter((f) => f.sha !== sha);
     setScattFiles(next);
-    repropose(sius, next.length ? mergeScattData(next.map((f) => f.data)) : undefined);
+    repropose(sius, next.length ? mergeScattData(next.map((f) => f.data)) : undefined, true);
   };
   const removeSius = () => {
     setSiusFile(null);
@@ -509,8 +535,8 @@ export function NewTrainingForm({
       notes,
       sius,
       scatt,
-      selection,
-      ignoredScattIds: ignored,
+      selection: fullSelection,
+      ignoredScattIds: ignoredInSel,
       hr,
       hrOffsetMs: hrOffsetS * 1000,
       confirmed,
@@ -614,7 +640,8 @@ export function NewTrainingForm({
   const shotTimes = aligned.length ? aligned.map((a) => a.scatt?.tMs) : (sius?.series.flatMap((x) => x.shots.map((sh) => sh.tMs)) ?? []);
   const coverage = hr ? hrCoverage(hr, shotTimes, hrOffsetS * 1000) : null;
   const cfg = disciplineId ? DISCIPLINES[disciplineId] : null;
-  const shotTotal = sius ? sius.series.reduce((a, s) => a + s.shots.length, 0) : 0;
+  const shotTotal = siusCount;
+  const firstUsable = aligned.find((a) => a.scatt)?.scatt;
   let cursor = 0;
 
   const strip = (
@@ -816,7 +843,7 @@ export function NewTrainingForm({
                             <tr key={i}>
                               <td className="num">{i + 1}</td>
                               <td className="num">{shot.value}{shot.inner ? '*' : ''}</td>
-                              <td className="num">{time ? timeFmt.format(time) : t.noScatt}</td>
+                              <td className="num">{a?.missing ? <em>{t.missingCell}</em> : time ? timeFmt.format(time) : t.noScatt}</td>
                             </tr>
                           );
                         })}
@@ -900,13 +927,40 @@ export function NewTrainingForm({
           <FlagBadge state={confirmed ? 'confirmed' : 'proposed'} />
           {confirmed && <span>{t.confirmedNote}</span>}
         </div>
-        <MatchSelector shots={scatt.shots} selection={selection} defaultN={shotTotal} onChange={changeSelection} />
+        <MatchSelector shots={scatt.shots} selection={selection} defaultN={expectedScattCount(shotTotal, missing)} onChange={changeSelection} />
         {selection && <MismatchNotice mismatch={preview?.countMismatch ?? 0} />}
-        {aligned[0]?.scatt && (
+        {firstUsable && (
           <p>
-            {t.firstScatt}: <strong className="num" data-testid="first-scatt">{timeFmt.format(aligned[0].scatt.tMs)}</strong>
+            {t.firstScatt}: <strong className="num" data-testid="first-scatt">{timeFmt.format(firstUsable.tMs)}</strong>
           </p>
         )}
+        <fieldset className="match-selector" aria-describedby="missing-hint">
+          <legend>{t.missingTitle}</legend>
+          <small id="missing-hint">{t.missingHint}</small>
+          <div className="match-selector__nums">
+            <NumberStepper label={t.missingShotNo} value={missingNo} min={1} max={Math.max(1, shotTotal)} onChange={(v) => setMissingNo(Math.floor(v))} />
+            <button
+              type="button"
+              className="align__add"
+              onClick={() => changeMissing([...missing, missingNo])}
+              disabled={missingNo < 1 || missingNo > shotTotal || missing.includes(missingNo)}
+            >
+              {t.missingAdd}
+            </button>
+          </div>
+          {missing.length ? (
+            <ul className="align__missing">
+              {[...missing].sort((a, b) => a - b).map((no) => (
+                <li key={no}>
+                  {t.missingItem(no)}{' '}
+                  <button type="button" className="button--quiet" onClick={() => changeMissing(missing.filter((x) => x !== no))}>{t.remove}</button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <small>{t.missingNone}</small>
+          )}
+        </fieldset>
         {selection && (
           <button type="button" onClick={() => setConfirmed(true)} disabled={confirmed || preview?.countMismatch !== 0}>
             {t.confirm}
@@ -918,7 +972,7 @@ export function NewTrainingForm({
             {selectedScatt.map((s, i) => (
               <li key={s.id}>
                 <label className="check">
-                  <input type="checkbox" checked={ignored.includes(s.id)} onChange={() => toggleIgnored(s.id)} /> {i + 1}. {timeFmt.format(s.tMs)}
+                  <input type="checkbox" checked={ignoredInSel.includes(s.id)} onChange={() => toggleIgnored(s.id)} /> {i + 1}. {timeFmt.format(s.tMs)}
                 </label>
               </li>
             ))}

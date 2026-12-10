@@ -129,7 +129,7 @@ export function buildSavePayload(draft: TrainingDraft, userId: string): SavePayl
   let match: SavePayload['match'] = null;
   const used = new Set<number>();
   if (draft.sius) {
-    const aligned = alignMatch(draft.sius, selected, draft.ignoredScattIds).shots;
+    const aligned = alignMatch(draft.sius, selected, draft.ignoredScattIds, draft.selection?.missingSius).shots;
     let k = 0;
     const series = draft.sius.series.map<PayloadSeries>((s) => {
       const shots = s.shots.map<PayloadShot>((shot, i) => {

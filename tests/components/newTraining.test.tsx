@@ -34,7 +34,7 @@ describe('MatchSelector', () => {
     expect(out).not.toContain('checked');
     expect(out).toContain('Poslednjih');
     expect(out).toContain('Prvih');
-    expect(out).toContain('Od pogotka broj');
+    expect(out).toContain('Od – do');
   });
 
   it('checks the mode of the current selection and shows its count', () => {

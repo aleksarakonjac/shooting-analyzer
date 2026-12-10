@@ -65,7 +65,7 @@ describe('inbox files in the training form', () => {
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.submit(document.getElementById('new-training')!);
     await waitFor(() => expect(saveTraining).toHaveBeenCalled());
-    expect(saveTraining.mock.calls[0][0]).toMatchObject({ shooterId: 'u', disciplineId: 'air_rifle', selection: { kind: 'last', n: 2 } });
+    expect(saveTraining.mock.calls[0][0]).toMatchObject({ shooterId: 'u', disciplineId: 'air_rifle', selection: { kind: 'first', n: 2, matchOnly: true } });
     await waitFor(() => expect(discardInboxFiles).toHaveBeenCalled());
     expect([...discardInboxFiles.mock.calls[0][0]].sort()).toEqual(['a', 'b']);
     expect(uploadSource.mock.calls.map((c) => c[2])).toEqual(['sius_prnx', 'scatt']);

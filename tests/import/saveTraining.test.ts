@@ -268,3 +268,25 @@ describe('buildSavePayload: decimal values in a whole-ring discipline', () => {
     }
   });
 });
+
+describe('buildSavePayload with a SIUS shot SCATT did not record', () => {
+  const p = buildSavePayload(
+    { ...base, selection: { kind: 'last', n: 79, matchOnly: true, missingSius: [30] }, confirmed: true },
+    'user-1',
+  );
+  const shots = p.match!.series.flatMap((s) => s.shots);
+
+  it('stores the missed shot without SCATT and keeps the rest paired in order', () => {
+    expect(shots[29].scatt_shot_id).toBeNull();
+    expect(shots[0].scatt_shot_id).toBe(51);
+    expect(shots[28].scatt_shot_id).toBe(79);
+    expect(shots[30].scatt_shot_id).toBe(80);
+    expect(shots[79].scatt_shot_id).toBe(129);
+    expect(shots.filter((x) => x.scatt_shot_id !== null)).toHaveLength(79);
+  });
+
+  it('keeps the missed shots with the selection, so editing restores them', () => {
+    expect(p.match!.selection).toEqual({ kind: 'last', n: 79, matchOnly: true, missingSius: [30], ignoredScattIds: [] });
+    expect(p.match!.align_state).toBe('confirmed');
+  });
+});

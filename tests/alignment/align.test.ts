@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { alignMatch, proposeSelection, selectMatchShots, storedMismatch } from '@/lib/alignment/align';
+import { alignMatch, expectedScattCount, matchPool, proposeSelection, selectMatchShots, storedMismatch, toMatchOnly } from '@/lib/alignment/align';
 import { decodeText } from '@/lib/parsers/decode';
 import { parseSiusCsv } from '@/lib/parsers/siusCsv';
 import { readScatt, type ScattShot } from '@/lib/parsers/scatt';
@@ -94,19 +94,89 @@ describe('alignMatch', () => {
 });
 
 describe('proposeSelection', () => {
-  it('proposes last N where N is the SIUS shot count', () => {
-    expect(proposeSelection(sius, { shots: all })).toEqual({ kind: 'last', n: 80 });
+  // The sample: shots 1-26 are probes, 27-129 match shots (103), SIUS has 80 (the match was restarted).
+  it('picks among match shots only: the last N where N is the SIUS shot count', () => {
+    const sel = proposeSelection(sius, { shots: all });
+    expect(sel).toEqual({ kind: 'last', n: 80, matchOnly: true });
+    expect(selectMatchShots(all, sel)[0].id).toBe(50);
   });
 
-  it('starts at the SCATT match start when that leaves no more shots than SIUS has', () => {
-    const start = all[20].tMs;
-    expect(proposeSelection(sius, { shots: all.slice(0, 100), matchStartMs: start })).toEqual({ kind: 'from', fromShotId: all[20].id, n: 80 });
-    // Fewer shots than SIUS after the start: still from the start, the mismatch notice shows the gap.
-    expect(proposeSelection(sius, { shots: all.slice(0, 90), matchStartMs: start })).toEqual({ kind: 'from', fromShotId: all[20].id, n: 80 });
+  it('takes every match shot when there are not more of them than SIUS has (probes never count)', () => {
+    // Shots 1-100: 26 probes, 74 match shots.
+    const sel = proposeSelection(sius, { shots: all.slice(0, 100) });
+    expect(sel).toEqual({ kind: 'first', n: 80, matchOnly: true });
+    expect(selectMatchShots(all.slice(0, 100), sel).map((s) => s.id)).toEqual(Array.from({ length: 74 }, (_, i) => 27 + i));
   });
 
-  it('keeps the last N when more shots follow the match start than SIUS has (restarted match)', () => {
-    expect(proposeSelection(sius, { shots: all, matchStartMs: all[0].tMs })).toEqual({ kind: 'last', n: 80 });
+  it('starts at the SCATT match start when that leaves no more match shots than SIUS has', () => {
+    const start = all[60].tMs;
+    expect(proposeSelection(sius, { shots: all, matchStartMs: start })).toEqual({ kind: 'from', fromShotId: all[60].id, n: 80, matchOnly: true });
+  });
+
+  it('keeps the last N when more match shots follow the match start than SIUS has (restarted match)', () => {
+    expect(proposeSelection(sius, { shots: all, matchStartMs: all[0].tMs })).toEqual({ kind: 'last', n: 80, matchOnly: true });
+  });
+
+  it('asks for fewer SCATT shots when SIUS shots are marked as missed by SCATT', () => {
+    expect(proposeSelection(sius, { shots: all }, [30])).toEqual({ kind: 'last', n: 79, matchOnly: true, missingSius: [30] });
+  });
+});
+
+describe('match shots only (probes never take part)', () => {
+  it('first and last N start at the same shot when the match shots are exactly N', () => {
+    const shots = all.slice(0, 106); // 26 probes + 80 match shots
+    const first = selectMatchShots(shots, { kind: 'first', n: 80, matchOnly: true });
+    const last = selectMatchShots(shots, { kind: 'last', n: 80, matchOnly: true });
+    expect(first[0].id).toBe(27);
+    expect(first).toEqual(last);
+  });
+
+  it('counts "from" over match shots', () => {
+    const r = selectMatchShots(all, { kind: 'from', fromShotId: 30, n: 5, matchOnly: true });
+    expect(r.map((s) => s.id)).toEqual([30, 31, 32, 33, 34]);
+  });
+
+  it('offers every shot when SCATT marked none as a match shot', () => {
+    const probes = all.slice(0, 10).map((s) => ({ ...s, flaggedMatch: false }));
+    expect(matchPool(probes)).toHaveLength(10);
+    expect(selectMatchShots(probes, { kind: 'first', n: 3, matchOnly: true }).map((s) => s.id)).toEqual([1, 2, 3]);
+  });
+
+  it('a selection saved before keeps counting over all shots', () => {
+    expect(selectMatchShots(all, { kind: 'first', n: 3 }).map((s) => s.id)).toEqual([1, 2, 3]);
+  });
+
+  it('a saved selection of match shots only is read over match shots; one with probes stays as it was', () => {
+    expect(toMatchOnly(all, { kind: 'last', n: 80 })).toEqual({ kind: 'last', n: 80, matchOnly: true });
+    expect(toMatchOnly(all, { kind: 'from', fromShotId: 30, n: 10 })).toEqual({ kind: 'from', fromShotId: 30, n: 10, matchOnly: true });
+    expect(toMatchOnly(all, { kind: 'from', fromShotId: 27, n: 10 })).toEqual({ kind: 'first', n: 10, matchOnly: true });
+    const withProbes = { kind: 'first' as const, n: 80 };
+    expect(toMatchOnly(all, withProbes)).toBe(withProbes);
+  });
+});
+
+describe('SIUS shots SCATT did not record', () => {
+  it('leaves the missed SIUS shot without SCATT and keeps the following ones paired in order', () => {
+    // SCATT missed SIUS shot 30: 79 SCATT shots for 80 SIUS shots.
+    const sel = selectMatchShots(all, { kind: 'last', n: 79, matchOnly: true });
+    const r = alignMatch(sius, sel, [], [30]);
+    expect(r.countMismatch).toBe(0);
+    expect(r.shots[28].scatt?.id).toBe(sel[28].id);
+    expect(r.shots[29].missing).toBe(true);
+    expect(r.shots[29].scatt).toBeUndefined();
+    expect(r.shots[30].scatt?.id).toBe(sel[29].id);
+    expect(r.shots[79].scatt?.id).toBe(sel[78].id);
+  });
+
+  it('counts the missed shots in the mismatch', () => {
+    const sel = selectMatchShots(all, { kind: 'last', n: 80, matchOnly: true });
+    expect(alignMatch(sius, sel, [], [30]).countMismatch).toBe(-1);
+    expect(alignMatch(sius, sel, [sel[10].id], [30]).countMismatch).toBe(0);
+    expect(expectedScattCount(80, [30, 30, 0, 81])).toBe(79);
+  });
+
+  it('a saved match with missed shots can be confirmed', () => {
+    expect(storedMismatch({ kind: 'last', n: 78, matchOnly: true, missingSius: [3, 40], ignoredScattIds: [] }, 80)).toBe(0);
   });
 });
 

@@ -22,8 +22,17 @@ export function mergeScattData(files: ScattData[]): ScattData {
     ...(sorted.some((f) => f.matchStartMs !== undefined) ? { matchStartMs: Math.min(...sorted.flatMap((f) => (f.matchStartMs === undefined ? [] : [f.matchStartMs]))) } : {}),
     distanceM: sorted[0].distanceM,
     caliberMm: sorted[0].caliberMm,
-    shots: sorted.flatMap((f, k) => f.shots.map((s) => ({ ...s, id: s.id + k * ID_STRIDE }))),
+    shots: withoutRepeats(sorted.flatMap((f, k) => f.shots.map((s) => ({ ...s, id: s.id + k * ID_STRIDE })))),
   };
+}
+
+/**
+ * Two exports can overlap (the second also holds the end of the first session): a shot at the same instant is
+ * the same shot, kept once, from the earlier file, so its id and trace stay those of that file.
+ */
+function withoutRepeats(shots: ScattData['shots']): ScattData['shots'] {
+  const seen = new Set<number>();
+  return shots.filter((s) => (seen.has(s.tMs) ? false : (seen.add(s.tMs), true)));
 }
 
 /** The aim traces of all files as one set; ids are shifted as in mergeScattData. */

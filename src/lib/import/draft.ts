@@ -75,5 +75,5 @@ export function buildPreview(
   ignoredIds: number[],
 ): Preview {
   const selected = scatt && selection ? selectMatchShots(scatt.shots, selection) : [];
-  return alignMatch(sius, selected, ignoredIds);
+  return alignMatch(sius, selected, ignoredIds, selection?.missingSius);
 }
