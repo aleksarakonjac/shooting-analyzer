@@ -1146,7 +1146,22 @@ a.audit__pager-link:hover { color: var(--ink); }
 .target__hole--sel { fill: var(--select-bg); stroke: var(--ground); }
 
 /* ---------- new training: one scrolling form, basics left and data import right ---------- */
-.entry-bar { position: sticky; top: 0; z-index: 20; }
+/* The header is one short line that scrolls away; save and cancel stay at the bottom. */
+.entry-bar { padding-block: var(--space-2); gap: var(--space-2) var(--space-4); flex-wrap: nowrap; }
+.entry-head { display: flex; align-items: baseline; gap: var(--space-1) var(--space-3); flex-wrap: wrap; min-width: 0; }
+.entry-head .ws__title { font-size: var(--fs-xl); }
+.entry-head .ws__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.entry-score { margin-left: auto; flex: none; }
+.entry-actions {
+  position: sticky; bottom: 0; z-index: 20;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--gutter) calc(var(--space-3) + var(--safe-b));
+  background: var(--ground-deep); border-top: 1px solid var(--rule-strong);
+}
+.entry-actions .strip-alert { flex: 1 1 18rem; color: var(--ink-muted); font-size: var(--fs-md); }
+.entry-actions .strip-alert[role='alert'] { color: var(--danger); }
+.entry-actions__row { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.entry-actions__row > button[type='submit'] { min-width: 10rem; }
 .entry-cols { display: grid; gap: 1px; background: var(--rule); grid-template-columns: minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
 .entry-col { background: var(--panel); padding: var(--space-5) var(--gutter) var(--space-8); display: grid; gap: var(--space-6); align-content: start; min-width: 0; }
 .entry-sec { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
@@ -1162,7 +1177,10 @@ a.audit__pager-link:hover { color: var(--ink); }
   .entry-col { padding-inline: var(--gutter); }
 }
 @media (max-width: 720px) {
-  .entry-bar { position: static; }
+  .entry-actions { bottom: calc(4.25rem + var(--safe-b)); padding: var(--space-2) var(--gutter); }
+  .entry-actions__row { flex: 1 0 100%; }
+  .entry-actions__row > .button, .entry-actions__row > button { flex: 1 1 0; min-width: 0; }
+  .entry-actions__row > button[type='submit'] { flex-grow: 2; }
   .entry-col { padding-block: var(--space-4) var(--space-6); gap: var(--space-5); }
   .entry-sec__title { flex-wrap: wrap; row-gap: var(--space-1); }
   .entry .ws__title, .entry .ws__meta { overflow-wrap: anywhere; }
@@ -1637,7 +1655,7 @@ button.hr-align__toggle:hover:not(:disabled) { color: var(--ink); background: va
    Nothing that matters may sit under the notch, the rounded corners or the home bar: the menu, the page and every
    sticky bar keep clear of them. The insets are 0 where the browser already keeps the page clear. */
 .shell__main { padding-top: var(--safe-t); }
-.ws__tabs, .entry-bar, .ws--pinned > .ws__tabs:not([hidden]) { top: var(--safe-t); }
+.ws__tabs, .ws--pinned > .ws__tabs:not([hidden]) { top: var(--safe-t); }
 .auth { padding: max(var(--space-8), var(--safe-t)) max(var(--space-4), var(--safe-r)) max(var(--space-8), var(--safe-b)) max(var(--space-4), var(--safe-l)); }
 .auth__card { width: min(26rem, calc(100vw - 2rem - var(--safe-l) - var(--safe-r))); }
 .route-loading { top: var(--safe-t); }
@@ -1796,13 +1814,11 @@ button.hr-align__toggle:hover:not(:disabled) { color: var(--ink); background: va
   /* The shot list is beside the target (or one tab away), so the phone's shot strip under it would only take height */
   .shot-nav { display: none; }
 
-  /* New and edit session: basics left, data import right, the save bar stays on top */
-  .entry-bar { position: sticky; top: var(--safe-t); }
+  /* New and edit session: basics left, data import right, the save bar stays at the bottom */
   .entry-cols { grid-template-columns: minmax(15rem, 5fr) minmax(0, 7fr); }
   .entry-basics .form-grid { grid-template-columns: minmax(0, 1fr); }
   .entry-basics .form-grid > * { grid-column: 1 / -1; }
   .entry-col { padding: var(--space-4) var(--space-4) var(--space-6); gap: var(--space-5); }
-  .entry .ws__strip { flex-wrap: wrap; }
   .entry .strip-confirm { flex: 1 0 100%; }
 
   /* Popovers fit the short screen */

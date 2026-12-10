@@ -201,6 +201,7 @@ export const sr = {
     restoring: 'Učitavanje sačuvanih fajlova…',
     editTitle: 'Fajlovi i poravnanje',
     editSave: 'Sačuvaj izmene',
+    cancel: 'Otkaži',
     savedTitle: 'Sesija je sačuvana',
     savedLink: 'Otvori izveštaj o sesiji',
     firstScatt: 'Prvi SCATT pogodak meča',

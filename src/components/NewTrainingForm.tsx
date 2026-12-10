@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { HOME } from '@/lib/routes';
 import { expectedScattCount, mergeAsIs, proposeSelection, selectMatchShots, toMatchOnly, type MatchSelection } from '@/lib/alignment/align';
 import { DISCIPLINES } from '@/lib/domain/disciplines';
 import type { DisciplineId, ParsedSiusResult } from '@/lib/domain/types';
@@ -652,18 +653,31 @@ export function NewTrainingForm({
 
   const strip = (
     <>
-      <div className="ws__head">
+      <div className="ws__head entry-head">
         <h1 className="ws__title">{title}</h1>
         {effectiveName && <p className="ws__meta">{effectiveName}</p>}
       </div>
       {sius && (
-        <LanePlate
-          label={sr.report.total}
-          value={String(sius.totalDecimal ?? sius.total)}
-          variant="score"
-        />
+        <div className="ws__score entry-score">
+          <LanePlate label={sr.report.total} value={String(sius.totalDecimal ?? sius.total)} variant="score" />
+        </div>
       )}
-      <div className="ws__strip-end">
+    </>
+  );
+
+  // Save and cancel stay at the bottom of the screen; questions before saving and alerts appear there too.
+  const cancelHref = edit ? `/trening/${edit.trainingId}` : health.isCoach ? `/strelci/${userId}` : HOME;
+  const actions = (
+    <div className="entry-actions">
+      {sius && scatt && selection && (preview?.countMismatch ?? 0) !== 0 && (
+        <p role="status" className="strip-alert">
+          <MismatchText mismatch={preview?.countMismatch ?? 0} /> {t.savedAsIs}{' '}
+          <a href="#entry-align">{t.alignAdjust}</a>
+        </p>
+      )}
+      {restoring && <p role="status" className="strip-alert">{t.restoring}</p>}
+      {errors.save && <p role="alert" className="strip-alert">{errors.save}</p>}
+      <div className="entry-actions__row">
         {dupes ? (
           <div role="alertdialog" aria-label={t.dupTitle} className="strip-confirm">
             <p>
@@ -685,20 +699,15 @@ export function NewTrainingForm({
             <button type="button" className="button--quiet" onClick={() => setAskEmpty(false)}>{t.emptyNo}</button>
           </div>
         ) : (
-          <button type="submit" form="new-training" disabled={!disciplineId || saving || restoring}>
-            {saving ? t.saving : edit ? t.editSave : t.save}
-          </button>
+          <>
+            <Link className="button button--quiet" href={cancelHref}>{t.cancel}</Link>
+            <button type="submit" form="new-training" disabled={!disciplineId || saving || restoring}>
+              {saving ? t.saving : edit ? t.editSave : t.save}
+            </button>
+          </>
         )}
       </div>
-      {sius && scatt && selection && (preview?.countMismatch ?? 0) !== 0 && (
-        <p role="status" className="strip-alert">
-          <MismatchText mismatch={preview?.countMismatch ?? 0} /> {t.savedAsIs}{' '}
-          <a href="#entry-align">{t.alignAdjust}</a>
-        </p>
-      )}
-      {restoring && <p role="status" className="strip-alert">{t.restoring}</p>}
-      {errors.save && <p role="alert" className="strip-alert">{errors.save}</p>}
-    </>
+    </div>
   );
 
   const basics = (
@@ -1021,6 +1030,7 @@ export function NewTrainingForm({
           </section>
         </div>
       </div>
+      {actions}
     </form>
   );
 }
