@@ -22,6 +22,8 @@ export const CHART = {
   /** SCATT's own colours for its analysis charts: green for aiming, orange for speed. */
   green: '#3ddc8a',
   orange: '#ffa21f',
+  /** The rhythm chart (time between shots): its own hue, so it never reads as the score chart's cyan bars. */
+  rhythm: '#b49cff',
   band: { top: '#39c6f0', ten: '#2a8fb4', nine: '#5c6e9c', low: '#ff6b74' } satisfies Record<ScoreBand, string>,
   font: 'Barlow, system-ui, sans-serif',
 };
@@ -334,7 +336,8 @@ export function rhythmOption(r: Rhythm, sel: Selection): any {
   const data = bars.map((p) => {
     const on = p.n === sel.shot;
     const inSeries = sel.series !== null && p.series === sel.series;
-    const color = on ? CHART.select : CHART.band[p.band];
+    // One colour for every gap (the score is on the score chart); the picked shot in the pick colour.
+    const color = on ? CHART.pick : CHART.rhythm;
     const cut = cap !== null && p.seconds > cap;
     return {
       n: p.n,
@@ -353,7 +356,7 @@ export function rhythmOption(r: Rhythm, sel: Selection): any {
   });
   const band =
     r.meanS !== null && r.sdS !== null
-      ? [[{ yAxis: Math.max(0, r.meanS - r.sdS), itemStyle: { color: 'rgba(57,198,240,0.08)' } }, { yAxis: r.meanS + r.sdS }]]
+      ? [[{ yAxis: Math.max(0, r.meanS - r.sdS), itemStyle: { color: 'rgba(180,156,255,0.1)' } }, { yAxis: r.meanS + r.sdS }]]
       : [];
   return {
     animation: false,
@@ -373,6 +376,7 @@ export function rhythmOption(r: Rhythm, sel: Selection): any {
         name: 'Razmak',
         data,
         barMaxWidth: 14,
+        emphasis: { itemStyle: { color: CHART.pick, opacity: 1 } },
         markArea: { silent: true, data: band },
         markLine: {
           silent: true,
