@@ -104,3 +104,51 @@ export function hrWindow(samples: HrSample[], fromMs: number, toMs: number, offs
 export function samplesFromTcx(xml: string, zone: string | null): HrSample[] {
   return zone ? reinterpretAsZone(xml, zone) : parseTcx(xml).samples;
 }
+
+export interface HrClock {
+  /** The zone the watch clock was read in (stored as the file's zone), null for the times as written. */
+  zone: string | null;
+  samples: HrSample[];
+  /** How the clock was read: as written (UTC or a right offset), or as the local time where the training was. */
+  how: 'written' | 'venue';
+}
+
+const PAD_MS = 60_000;
+
+/**
+ * Reads a watch file's clock on its own, so pulse meets the shots without asking for a zone. SCATT and SIUS times
+ * are true instants; a watch writes the local time where it was, but Fitbit labels it with a wrong offset (a
+ * Belgrade training in November written as +03:00) and some files carry no offset at all. Two readings are tried:
+ * the times as written, and the wall clock read in the zone of the place the training happened. The one with more
+ * samples in the shot window wins (else in the entered training time); with nothing to compare, or a tie, a file
+ * written in UTC (`Z`, as Garmin and our Google Health import write it) or whose offset is right
+ * for that place is taken as written, any other as local time of the place.
+ */
+export function autoHrClock(
+  xml: string,
+  venueTz: string,
+  ref: { shotTimes?: (number | null | undefined)[]; startedAt?: string | null; endedAt?: string | null } = {},
+): HrClock {
+  const written = parseTcx(xml).samples;
+  const venue = reinterpretAsZone(xml, venueTz);
+  const same = written.length === venue.length && written.every((s, i) => s.tMs === venue[i].tMs);
+  if (same) return { zone: null, samples: written, how: 'written' };
+
+  const times = (ref.shotTimes ?? []).filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+  let win: { from: number; to: number } | null = times.length
+    ? { from: Math.min(...times) - PAD_MS, to: Math.max(...times) + PAD_MS }
+    : null;
+  if (!win && ref.startedAt && ref.endedAt) {
+    const from = Date.parse(ref.startedAt);
+    const to = Date.parse(ref.endedAt);
+    if (Number.isFinite(from) && Number.isFinite(to) && to > from) win = { from, to };
+  }
+  if (win) {
+    const inside = (xs: HrSample[]) => xs.filter((s) => s.tMs >= win!.from && s.tMs <= win!.to).length;
+    const a = inside(written);
+    const b = inside(venue);
+    if (a !== b) return a > b ? { zone: null, samples: written, how: 'written' } : { zone: venueTz, samples: venue, how: 'venue' };
+  }
+  const allUtc = rawPoints(xml).every((p) => /Z$/i.test(p.time));
+  return allUtc ? { zone: null, samples: written, how: 'written' } : { zone: venueTz, samples: venue, how: 'venue' };
+}

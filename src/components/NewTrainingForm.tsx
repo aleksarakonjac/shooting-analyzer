@@ -13,7 +13,7 @@ import { parseScattFile, parseSiusFile, siusKind } from '@/lib/import/readFiles'
 import { MAX_UPLOAD_BYTES, sha256Hex, uploadSource, type SourceKind, type SourceMeta } from '@/lib/import/uploadSource';
 import type { ScattData } from '@/lib/parsers/scatt';
 import { mergeScattData } from '@/lib/scatt/merge';
-import { parseTcx, reinterpretAsZone, type HrSample } from '@/lib/parsers/tcx';
+import { autoHrClock, parseTcx, type HrSample } from '@/lib/parsers/tcx';
 import { HealthPull, pullBody, type PulledInfo } from './HealthPull';
 import { hrCoverage } from '@/lib/report/derive';
 import { isRepeatedHour, toInstantRange, type Fold } from '@/lib/import/times';
@@ -42,7 +42,6 @@ import { SegTabs } from './ui/SegTabs';
 import { Select } from './ui/Select';
 
 const t = sr.newTraining;
-const ZONES = ['Europe/Belgrade', 'UTC', 'Europe/London', 'America/New_York'];
 
 interface Loaded<T> {
   file: File;
@@ -139,7 +138,6 @@ export function NewTrainingForm({
   const [finalPrefill, setFinalPrefill] = useState<{ value: number; tMs?: number }[] | undefined>(undefined);
   const [finalSource, setFinalSource] = useState<{ file: File; meta: SourceMeta } | null>(null);
   const onFinalDraft = useCallback((d: FinalDraft) => setFinalDraft(d), []);
-  const [hrZoneChosen, setHrZoneChosen] = useState<string | null>(null);
   const [name, setName] = useState(init?.name ?? '');
   const [place, setPlace] = useState(init?.place ?? '');
   const [notes, setNotes] = useState(init?.notes ?? '');
@@ -155,7 +153,6 @@ export function NewTrainingForm({
   const [scattFiles, setScattFiles] = useState<Loaded<ScattData>[]>([]);
   const [hrLoaded, setHrLoaded] = useState<Loaded<HrData> | null>(null);
   const [hrOffsetS, setHrOffsetS] = useState(edit?.hrOffsetS ?? 0);
-  const [hrZone, setHrZone] = useState(edit?.hrZone ?? tz);
 
   const [selection, setSelection] = useState<MatchSelection | undefined>();
   const [ignored, setIgnored] = useState<number[]>([]);
@@ -172,7 +169,6 @@ export function NewTrainingForm({
 
   const sius = siusFile?.data ?? manual ?? undefined;
   const scatt = useMemo(() => (scattFiles.length ? mergeScattData(scattFiles.map((f) => f.data)) : undefined), [scattFiles]);
-  const hr = hrLoaded?.data.samples;
   const effectiveName = name.trim() || (disciplineId ? defaultTrainingName(trainedOn, disciplineId) : '');
 
   const siusCount = sius ? sius.series.reduce((a, x) => a + x.shots.length, 0) : 0;
@@ -193,6 +189,18 @@ export function NewTrainingForm({
     () => (sius && scatt ? buildPreview(sius, scatt, fullSelection, ignoredInSel) : undefined),
     [sius, scatt, fullSelection, ignoredInSel],
   );
+  // Shot times on the true clock: SCATT times of the aligned shots, else the times a result carries.
+  const refShotTimes = useMemo(
+    () => (preview?.shots.length ? preview.shots.map((a) => a.scatt?.tMs) : (sius?.series.flatMap((x) => x.shots.map((sh) => sh.tMs)) ?? [])),
+    [preview, sius],
+  );
+  // The watch clock is read on its own: as written, or as local time where the training was, whichever meets the shots.
+  const hrClock = useMemo(() => {
+    if (!hrLoaded) return null;
+    const range = trainedOn ? toInstantRange(trainedOn, timeFrom, timeTo, venueTz, { from: foldFrom, to: foldTo }) : null;
+    return autoHrClock(hrLoaded.data.xml, venueTz, { shotTimes: refShotTimes, startedAt: range?.startedAt, endedAt: range?.endedAt });
+  }, [hrLoaded, venueTz, refShotTimes, trainedOn, timeFrom, timeTo, foldFrom, foldTo]);
+  const hr = hrClock?.samples;
 
   const changeSelection = (next: MatchSelection | undefined) => {
     setSelection(next);
@@ -307,7 +315,6 @@ export function NewTrainingForm({
     try {
       const { data, sha } = await parseHrFile(file);
       setHrLoaded({ file, data, sha, inboxId });
-      setHrZoneChosen(null);
       setErrors((e) => ({ ...e, hr: undefined }));
     } catch {
       setErrors((e) => ({ ...e, hr: t.unreadable }));
@@ -461,9 +468,7 @@ export function NewTrainingForm({
         else if (edit.storedSius) setManual(edit.storedSius);
         setScattFiles(scattLoadedAll);
         if (hrF && hrP) {
-          const zone = edit.hrZone;
-          setHrLoaded({ file: hrF, data: zone ? { ...hrP.data, samples: reinterpretAsZone(hrP.data.xml, zone) } : hrP.data, sha: hrP.sha });
-          setHrZoneChosen(zone);
+          setHrLoaded({ file: hrF, data: hrP.data, sha: hrP.sha });
         }
         const sel = edit.selection;
         if (sel) {
@@ -484,14 +489,6 @@ export function NewTrainingForm({
       }
     })();
   }, [edit, tz]);
-
-  const applyZone = () => {
-    if (!hrLoaded) return;
-    // The zone is stored and applied sample by sample on the report, so a clock change inside the file holds.
-    const moved = reinterpretAsZone(hrLoaded.data.xml, hrZone);
-    setHrZoneChosen(hrZone);
-    setHrLoaded({ ...hrLoaded, data: { ...hrLoaded.data, samples: moved } });
-  };
 
   const removeScatt = (sha: string) => {
     const next = scattFiles.filter((f) => f.sha !== sha);
@@ -526,7 +523,7 @@ export function NewTrainingForm({
       stage,
       tz: venueTz,
       eventId,
-      hrZone: hrZoneChosen,
+      hrZone: hrClock?.zone ?? null,
       trainedOn,
       startedAt: range.startedAt,
       endedAt: range.endedAt,
@@ -903,17 +900,11 @@ export function NewTrainingForm({
             </p>
             {coverage && coverage.inside > 0 && <p role="status">{t.hrCoverage(coverage.inside, coverage.total)}</p>}
             {coverage && coverage.inside === 0 && <p role="alert">{t.hrNoOverlap}</p>}
-            {hrLoaded.data.missingOffset && <small>{t.hrMissingZone}</small>}
-            <NumberStepper label={t.hrOffset} value={hrOffsetS} onChange={setHrOffsetS} min={-600} max={600} />
-            <div className="new-training__zone">
-              <Select
-                label={t.hrZone}
-                value={hrZone}
-                onChange={setHrZone}
-                items={[...new Set([tz, ...ZONES])].map((z) => ({ id: z, label: z }))}
-              />
-              <button type="button" className="button--quiet" onClick={applyZone}>{t.hrZoneApply}</button>
-            </div>
+            {hrClock && <small>{hrClock.how === 'venue' ? t.hrClockVenue(venueTz) : t.hrClockWritten}</small>}
+            <details className="hr-fine">
+              <summary>{t.hrFine}</summary>
+              <NumberStepper label={t.hrOffset} value={hrOffsetS} onChange={setHrOffsetS} min={-600} max={600} />
+            </details>
           </>
         )}
       </SourceCard>

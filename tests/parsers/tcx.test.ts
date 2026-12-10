@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hrWindow, parseTcx, reinterpretAsZone } from '@/lib/parsers/tcx';
+import { autoHrClock, hrWindow, parseTcx, reinterpretAsZone } from '@/lib/parsers/tcx';
+import { buildTcx } from '@/lib/googleHealth/tcx';
 
 const read = (n: string) => readFileSync(join(__dirname, '../fixtures', n), 'utf8');
 const real = read('4740240563405875576.tcx');
@@ -99,5 +100,46 @@ describe('parseTcx without a UTC offset', () => {
 describe('startLocalAsWritten', () => {
   it('is the written time of the earliest sample, even when the file is unsorted', () => {
     expect(parseTcx(small).startLocalAsWritten).toBe('2026-11-04T10:00:00.000+01:00');
+  });
+});
+
+describe('autoHrClock (no zone to choose)', () => {
+  // The Fitbit sample: 08:54:50 written as +03:00 for a Belgrade training in November (UTC+1).
+  const belgrade0854 = Date.UTC(2026, 10, 4, 7, 54, 50);
+  it('reads a wrongly labelled Fitbit clock as local time of the place when that meets the shots', () => {
+    const shots = [belgrade0854 + 10 * 60_000, belgrade0854 + 40 * 60_000];
+    const c = autoHrClock(real, 'Europe/Belgrade', { shotTimes: shots });
+    expect(c).toMatchObject({ zone: 'Europe/Belgrade', how: 'venue' });
+    expect(c.samples[0].tMs).toBe(belgrade0854);
+  });
+
+  it('keeps the times as written when those meet the shots instead', () => {
+    const asWritten = Date.UTC(2026, 10, 4, 5, 54, 50);
+    const c = autoHrClock(real, 'Europe/Belgrade', { shotTimes: [asWritten + 60_000, asWritten + 20 * 60_000] });
+    expect(c).toMatchObject({ zone: null, how: 'written' });
+  });
+
+  it('uses the entered training time when there are no shot times', () => {
+    const c = autoHrClock(real, 'Europe/Belgrade', {
+      startedAt: new Date(belgrade0854).toISOString(),
+      endedAt: new Date(belgrade0854 + 50 * 60_000).toISOString(),
+    });
+    expect(c.zone).toBe('Europe/Belgrade');
+  });
+
+  it('with nothing to compare, an offset that is wrong for the place means local time of the place', () => {
+    expect(autoHrClock(real, 'Europe/Belgrade').zone).toBe('Europe/Belgrade');
+  });
+
+  it('with nothing to compare, a UTC file (Google Health import) is taken as written', () => {
+    const xml = buildTcx([{ tMs: belgrade0854, bpm: 80 }, { tMs: belgrade0854 + 1000, bpm: 81 }]);
+    const c = autoHrClock(xml, 'Europe/Belgrade');
+    expect(c).toMatchObject({ zone: null, how: 'written' });
+    expect(c.samples[0].tMs).toBe(belgrade0854);
+  });
+
+  it('an offset that is right for the place is simply as written', () => {
+    const xml = real.replaceAll('+03:00', '+01:00');
+    expect(autoHrClock(xml, 'Europe/Belgrade')).toMatchObject({ zone: null, how: 'written' });
   });
 });

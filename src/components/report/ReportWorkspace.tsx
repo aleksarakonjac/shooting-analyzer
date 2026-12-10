@@ -158,17 +158,7 @@ function ReportBoard({
     setToggleSlot(document.getElementById('series-toggle-slot'));
   }, []);
   const [hrOffsetS, setHrOffsetS] = useState(Math.round(hr.offsetMs / 1000));
-  const [hrZone, setHrZone] = useState(hr.zone ?? '');
-  const zoneValid = useMemo(() => {
-    if (!hrZone) return true;
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: hrZone });
-      return true;
-    } catch {
-      return false;
-    }
-  }, [hrZone]);
-  const hrState = useHrSamples(hr.tcxPath, hrOffsetS * 1000, hr.window, zoneValid ? hrZone || null : hr.zone);
+  const hrState = useHrSamples(hr.tcxPath, hrOffsetS * 1000, hr.window, hr.zone, tz);
   const samples = hrState.status === 'ready' ? hrState.samples : undefined;
   const scatt = useScattAnalysis(scattPaths, discipline);
   const byShot = scatt.status === 'ready' ? scatt.byShot : null;
@@ -446,12 +436,10 @@ function ReportBoard({
             <HrAlign
               trainingId={trainingId}
               offsetS={hrOffsetS}
-              zone={hrZone}
+              zone={hrState.status === 'ready' ? (hrState.zone ?? '') : (hr.zone ?? '')}
               avgBpm={samples ? hrAvgOverShots(samples, view.series.flatMap((s) => s.shots.map((x) => x.tMs))) : null}
-              ready={hrState.status === 'ready' && zoneValid}
-              fallbackTz={tz}
+              ready={hrState.status === 'ready'}
               onOffset={setHrOffsetS}
-              onZone={setHrZone}
             />
           )}
           <HrPanel hr={hrState} hasFile={hr.tcxPath !== null} view={view} selection={sel} onSelect={setSel} tz={tz} group={group} around={hrAround} />

@@ -1,9 +1,6 @@
 'use client';
-import { useMemo } from 'react';
 import { sr } from '@/lib/i18n/sr';
 import { updateHrAlignmentForm } from '@/lib/trainings';
-import { zoneNames } from '@/lib/time/zone';
-import { ComboField } from '@/components/ui/ComboField';
 import { NumberStepper } from '@/components/ui/NumberStepper';
 
 const t = sr.report;
@@ -21,28 +18,27 @@ export function HrAlignToggle({ open, onToggle }: { open: boolean; onToggle: () 
   );
 }
 
-/** Offset and clock zone of the heart-rate file; changes preview at once, saving stores them with the new average. */
+/**
+ * Offset of the heart-rate file; changes preview at once, saving stores it with the new average. The watch clock's
+ * zone is not asked for: it is read automatically and stored as it was read.
+ */
 export function HrAlign({
   trainingId,
   offsetS,
   zone,
   avgBpm,
   ready,
-  fallbackTz,
   onOffset,
-  onZone,
 }: {
   trainingId: string;
   offsetS: number;
+  /** The zone the clock is read in, '' for as written. */
   zone: string;
   /** Average over the shot window for the values shown, null when no sample falls in it. */
   avgBpm: number | null;
   ready: boolean;
-  fallbackTz: string;
   onOffset: (s: number) => void;
-  onZone: (z: string) => void;
 }) {
-  const zones = useMemo(() => zoneNames(fallbackTz), [fallbackTz]);
   return (
     <div className="hr-align">
       <form action={updateHrAlignmentForm} className="hr-align__form">
@@ -50,7 +46,7 @@ export function HrAlign({
         <input type="hidden" name="offset_ms" value={offsetS * 1000} />
         <input type="hidden" name="avg_bpm" value={avgBpm ?? ''} />
         <NumberStepper label={t.hrOffsetS} value={offsetS} onChange={onOffset} min={-43_200} max={43_200} description={t.hrOffsetHint} />
-        <ComboField name="zone" label={t.hrZone} value={zone} onChange={onZone} suggestions={zones} description={t.hrZoneHint} />
+        <input type="hidden" name="zone" value={zone} />
         <p className="panel__empty">{t.hrPreview}</p>
         <button type="submit" disabled={!ready}>{t.hrSave}</button>
       </form>
