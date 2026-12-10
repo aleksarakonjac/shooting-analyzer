@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildReportView, type RawSeries } from '@/lib/report/viewModel';
-import { hrOption, pulseValueAt, rolling, timelineOption } from '@/lib/report/charts';
+import { CHART, hrOption, pulseValueAt, rolling, timelineOption } from '@/lib/report/charts';
 
 const raw: RawSeries[] = [
   { id: 'b', idx: 2, position: null, total: 103, total_decimal: 103.7, mpi_x: 1.2, mpi_y: -0.5, group_mm: 9.1,
@@ -35,7 +35,9 @@ describe('timelineOption', () => {
     const o = timelineOption(v, { series: 2, shot: 3 }, 'Europe/Belgrade');
     const shots = o.series[0].data;
     expect(shots).toHaveLength(3);
-    expect(shots.find((d: { n: number }) => d.n === 3).symbolSize).toBeGreaterThan(shots.find((d: { n: number }) => d.n === 1).symbolSize);
+    expect(o.series[0].type).toBe('bar');
+    expect(shots.find((d: { n: number }) => d.n === 3).itemStyle.color).toBe(CHART.pick);
+    expect(shots.find((d: { n: number }) => d.n === 1).itemStyle.color).not.toBe(CHART.pick);
     expect(o.series[0].markArea.data).toHaveLength(2);
     expect(o.dataZoom.length).toBeGreaterThan(0);
     expect(o.yAxis[0].name).toBeUndefined(); // no axis label

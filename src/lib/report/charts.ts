@@ -85,7 +85,10 @@ const zoomPinch: unknown[] = [
   },
 ];
 
-/** Score over clock time: one point per timed shot, a shaded band per series, the selection drawn large and white. */
+/**
+ * Score over clock time: one bar per timed shot, rising from just below the lowest score, coloured by score band, with
+ * a shaded band per series and the picked shot in the pick colour. Bars read better than small points.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function timelineOption(v: ReportView, sel: Selection, tz: string, hr?: HrSample[]): any {
   const fmt = clock(tz);
@@ -104,11 +107,10 @@ export function timelineOption(v: ReportView, sel: Selection, tz: string, hr?: H
       n: s.n,
       series: s.series,
       value: [s.tMs, s.value],
-      // The picked point is the one a little larger; the others keep their size.
-      symbolSize: selected ? 11 : inSeries ? 8 : 6,
       itemStyle: {
         color: selected ? CHART.pick : CHART.band[s.band],
         opacity: sel.series === null || inSeries || selected ? 1 : 0.45,
+        borderRadius: [2, 2, 0, 0],
       },
     };
   });
@@ -184,12 +186,15 @@ export function timelineOption(v: ReportView, sel: Selection, tz: string, hr?: H
     ],
     series: [
       {
-        type: 'scatter',
+        type: 'bar',
         name: 'Pogoci',
         data,
         z: 3,
-        // Hover shows the pick colour on the point under the pointer: colour only, no scaling.
-        emphasis: { scale: false, itemStyle: { color: CHART.pick, opacity: 1 } },
+        // The bars rise from the bottom of the score axis (it starts just under the lowest shot), not from 0.
+        barMinWidth: 3,
+        barMaxWidth: 9,
+        // Hover shows the pick colour on the bar under the pointer.
+        emphasis: { itemStyle: { color: CHART.pick, opacity: 1 } },
         markArea: { silent: true, data: bands },
       },
       // The dot where the pointer line crosses the pulse line; EChart moves it (see its `cursorDot`).
@@ -325,18 +330,25 @@ export function hrOption(samples: HrSample[], v: ReportView, sel: Selection, tz:
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function rhythmOption(r: Rhythm, sel: Selection): any {
   const bars = r.points.filter((p) => !p.afterBreak);
+  const cap = rhythmCap(bars.map((p) => p.seconds));
   const data = bars.map((p) => {
     const on = p.n === sel.shot;
     const inSeries = sel.series !== null && p.series === sel.series;
+    const color = on ? CHART.select : CHART.band[p.band];
+    const cut = cap !== null && p.seconds > cap;
     return {
       n: p.n,
       series: p.series,
-      value: [String(p.n), p.seconds],
+      // A long pause is drawn up to the cap only; its real length is in `seconds` (tooltip and label).
+      seconds: p.seconds,
+      value: [String(p.n), cut ? cap : p.seconds],
       itemStyle: {
-        color: on ? CHART.select : CHART.band[p.band],
+        // Fades out towards the top: the bar goes on beyond what is drawn.
+        color: cut ? { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: withAlpha(color, 0) }, { offset: 0.45, color }] } : color,
         opacity: sel.series === null || inSeries || on ? 1 : 0.45,
-        borderRadius: [2, 2, 0, 0],
+        borderRadius: cut ? 0 : [2, 2, 0, 0],
       },
+      ...(cut ? { label: { show: true, position: 'insideTop', distance: 2, color: CHART.ink, fontFamily: CHART.font, fontSize: 11, formatter: () => gapText(p.seconds) } } : {}),
     };
   });
   const band =
@@ -349,12 +361,12 @@ export function rhythmOption(r: Rhythm, sel: Selection): any {
     tooltip: {
       ...tooltipCommon,
       trigger: 'item',
-      formatter: (p: { data: { n: number; series: number; value: [string, number] } }) =>
-        `<b>Pogodak ${p.data.n}</b> · Serija ${p.data.series}<br/>${p.data.value[1].toFixed(1)} s od prethodnog`,
+      formatter: (p: { data: { n: number; series: number; seconds: number } }) =>
+        `<b>Pogodak ${p.data.n}</b> · Serija ${p.data.series}<br/>${gapText(p.data.seconds)} od prethodnog`,
     },
     dataZoom: zoomPinch,
     xAxis: { ...axisCommon, type: 'category', name: 'Pogodak', nameLocation: 'middle', nameGap: 26, data: bars.map((p) => String(p.n)), splitLine: { show: false } },
-    yAxis: { ...axisCommon, type: 'value', min: 0 },
+    yAxis: { ...axisCommon, type: 'value', min: 0, ...(cap !== null ? { max: cap } : {}) },
     series: [
       {
         type: 'bar',
@@ -371,6 +383,30 @@ export function rhythmOption(r: Rhythm, sel: Selection): any {
     ],
   };
 }
+
+/**
+ * Height of the rhythm chart when a few pauses are much longer than the rest: about twice the median gap (at least a
+ * minute, at most 3 minutes), so ordinary gaps keep their height. Null when no gap is longer than that.
+ */
+export function rhythmCap(seconds: number[]): number | null {
+  if (!seconds.length) return null;
+  const sorted = [...seconds].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const cap = Math.min(180, Math.max(60, Math.ceil((median * 22) / 100) * 10));
+  return sorted[sorted.length - 1] > cap ? cap : null;
+}
+
+/** A gap as people say it: "48,2 s" under a minute, "4:12 min" from a minute. */
+export function gapText(s: number): string {
+  if (s < 59.95) return `${s.toFixed(1).replace('.', ',')} s`;
+  const total = Math.round(s);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} min`;
+}
+
+const withAlpha = (hex: string, a: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
 
 export type ScattMetric = 'speed250' | 'speed' | 'hold10Abs' | 'holdCircleD' | 'aiming';
 

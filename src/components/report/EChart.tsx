@@ -162,7 +162,7 @@ export function EChart({
       let pinnedByThisClick = false;
       c.on('click', (p) => {
         pick.current?.(p.data);
-        if (pinnable.current && p.componentType === 'series' && p.seriesType === 'scatter') {
+        if (pinnable.current && p.componentType === 'series' && (p.seriesType === 'scatter' || p.seriesType === 'bar')) {
           pinnedByThisClick = true;
           pinned = true;
           pinnedN = (p.data as { n?: number } | undefined)?.n ?? null;

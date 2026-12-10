@@ -44,3 +44,35 @@ describe('rhythmOption', () => {
     expect(bars.markLine.data[0].yAxis).toBe(40);
   });
 });
+
+import { gapText, rhythmCap } from '@/lib/report/charts';
+
+describe('long pauses on the rhythm chart', () => {
+  it('caps the axis so ordinary gaps keep their height, between a minute and three', () => {
+    const normal = Array.from({ length: 20 }, (_, i) => 40 + i);
+    expect(rhythmCap(normal)).toBeNull();
+    expect(rhythmCap([...normal, 400])).toBe(110);
+    expect(rhythmCap([20, 22, 25, 300])).toBe(60);
+    expect(rhythmCap([150, 160, 170, 900])).toBe(180);
+  });
+
+  it('draws a long pause up to the cap, faded at the top, with its real length in the label and tooltip', () => {
+    const times = [0, 45_000, 90_000, 135_000, 180_000, 225_000, 270_000, 315_000, 360_000, 405_000, 405_000 + 250_000];
+    const v = buildReportView([s(1, times)], 'air_rifle');
+    const o = rhythmOption(shotRhythm(v), { series: null, shot: null });
+    const bars = o.series.find((x: { type: string }) => x.type === 'bar');
+    const long = bars.data[bars.data.length - 1];
+    expect(o.yAxis.max).toBe(100);
+    expect(long.value[1]).toBe(100);
+    expect(long.seconds).toBe(250);
+    expect(long.itemStyle.color.type).toBe('linear');
+    expect(long.label.formatter()).toBe('4:10 min');
+    expect(o.tooltip.formatter({ data: long })).toContain('4:10 min');
+  });
+
+  it('says gaps as seconds under a minute and minutes from one', () => {
+    expect(gapText(48.2)).toBe('48,2 s');
+    expect(gapText(59.97)).toBe('1:00 min');
+    expect(gapText(252)).toBe('4:12 min');
+  });
+});
