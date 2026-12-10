@@ -1791,8 +1791,11 @@ button.hr-align__toggle:hover:not(:disabled) { color: var(--ink); background: va
 
 /* Expand / collapse all series: in the page header, left of the total, on a phone only (desktop has it in the panel header) */
 .ws__slot { display: none; }
-.ws__toggle { gap: var(--space-1); }
-.ws__toggle-icon { display: inline-flex; }
+.ws__toggle, .ws__toggle-tool { gap: var(--space-1); align-items: center; }
+.ws__toggle-tool { display: inline-flex; }
+/* The series switch always shows its icon and its words. */
+.ws__toggle-icon { display: inline-flex; flex: none; }
+.ws__toggle-icon svg { width: 14px; height: 14px; }
 @media (max-width: 720px) {
   /* left edge of the row, as tall as the total beside it */
   .ws__slot { display: flex; align-items: stretch; align-self: stretch; margin-right: auto; }

@@ -323,7 +323,8 @@ function ReportBoard({
       row: '1 / 7',
       flush: true,
       actions: view.series.length ? (
-        <button type="button" className="button--quiet panel__tool" onClick={() => setAllOpen(!allOpen)} aria-pressed={allOpen}>
+        <button type="button" className="button--quiet panel__tool ws__toggle-tool" onClick={() => setAllOpen(!allOpen)} aria-pressed={allOpen}>
+          <span className="ws__toggle-icon" aria-hidden="true">{allOpen ? <FoldIcon /> : <UnfoldIcon />}</span>
           {allOpen ? t.collapseAll : t.expandAll}
         </button>
       ) : undefined,
