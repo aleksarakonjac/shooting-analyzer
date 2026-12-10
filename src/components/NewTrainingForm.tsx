@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { expectedScattCount, proposeSelection, selectMatchShots, toMatchOnly, type MatchSelection } from '@/lib/alignment/align';
+import { expectedScattCount, mergeAsIs, proposeSelection, selectMatchShots, toMatchOnly, type MatchSelection } from '@/lib/alignment/align';
 import { DISCIPLINES } from '@/lib/domain/disciplines';
 import type { DisciplineId, ParsedSiusResult } from '@/lib/domain/types';
 import { sr } from '@/lib/i18n/sr';
@@ -29,7 +29,6 @@ import { ManualEntry } from './entry/ManualEntry';
 import { PasteEntry } from './entry/PasteEntry';
 import { SiusCloudTab, type CloudPick } from './entry/SiusCloudTab';
 import { cloudPickTarget, prefillSession, restoreCloudResult } from '@/lib/sius/formPrefill';
-import { FlagBadge } from './FlagBadge';
 import { LanePlate } from './LanePlate';
 import { MatchSelector } from './MatchSelector';
 import { MismatchNotice } from './MismatchNotice';
@@ -159,7 +158,8 @@ export function NewTrainingForm({
   // SIUS match shots (1-based, SIUS order) that SCATT did not record.
   const [missing, setMissing] = useState<number[]>([]);
   const [missingNo, setMissingNo] = useState(1);
-  const [confirmed, setConfirmed] = useState(false);
+  // Saving with SIUS and SCATT counts that differ: asks to adjust or to merge as it is.
+  const [askAlign, setAskAlign] = useState(false);
 
   const [errors, setErrors] = useState<{ sius?: string; scatt?: string; hr?: string; save?: string }>({});
   const [askEmpty, setAskEmpty] = useState(false);
@@ -204,17 +204,14 @@ export function NewTrainingForm({
 
   const changeSelection = (next: MatchSelection | undefined) => {
     setSelection(next);
-    setConfirmed(false);
   };
   /** SIUS shots SCATT missed: the count of SCATT shots to pick follows (N = SIUS shots less the missed ones). */
   const changeMissing = (next: number[]) => {
     setMissing(next);
-    setConfirmed(false);
     if (selection) setSelection({ ...selection, n: expectedScattCount(siusCount, next) });
   };
   const toggleIgnored = (id: number) => {
     setIgnored((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
-    setConfirmed(false);
   };
 
   /**
@@ -225,7 +222,6 @@ export function NewTrainingForm({
     const miss = keepMissing ? missing : [];
     setIgnored([]);
     setMissing(miss);
-    setConfirmed(false);
     setSelection(s && sc ? proposeSelection(s, sc, miss) : undefined);
   };
 
@@ -477,7 +473,6 @@ export function NewTrainingForm({
           setSelection(scattMerged ? toMatchOnly(scattMerged.shots, rest) : rest);
           setIgnored(ignoredScattIds ?? []);
           setMissing(missingSius ?? []);
-          setConfirmed(edit.confirmed);
         } else {
           const s = siusP?.parsed ?? edit.storedSius ?? undefined;
           setSelection(s && scattMerged ? proposeSelection(s, scattMerged) : undefined);
@@ -501,10 +496,24 @@ export function NewTrainingForm({
     repropose(undefined, scatt);
   };
 
-  const doSave = async () => {
+  /** The changes "merge as it is" makes (SIUS shots SCATT missed, SCATT shots left over), or null with nothing to merge. */
+  const asIsPatch = (): AsIs | null =>
+    sius && scatt && fullSelection ? mergeAsIs(sius, selectedScatt, ignoredInSel, fullSelection.missingSius ?? []) : null;
+  /** Merge as it is: the form shows it, and the session is saved with it. */
+  const applyAsIs = (): AsIs | null => {
+    const patch = asIsPatch();
+    if (patch) {
+      setMissing(patch.missingSius);
+      setIgnored(patch.ignoredIds);
+    }
+    return patch;
+  };
+
+  const doSave = async (patch: AsIs | null = null) => {
     if (!disciplineId) return;
     setSaving(true);
     setAskEmpty(false);
+    setAskAlign(false);
     setDupes(null);
     setErrors((e) => ({ ...e, save: undefined }));
     const range = toInstantRange(trainedOn, timeFrom, timeTo, venueTz, { from: foldFrom, to: foldTo });
@@ -532,11 +541,12 @@ export function NewTrainingForm({
       notes,
       sius,
       scatt,
-      selection: fullSelection,
-      ignoredScattIds: ignoredInSel,
+      selection: fullSelection && patch ? { ...fullSelection, ...(patch.missingSius.length ? { missingSius: patch.missingSius } : {}) } : fullSelection,
+      ignoredScattIds: patch ? patch.ignoredIds : ignoredInSel,
       hr,
       hrOffsetMs: hrOffsetS * 1000,
-      confirmed,
+      // Nothing to confirm by hand: counts that agree (or were merged as they are) are the confirmation.
+      confirmed: true,
     };
     try {
       const { trainingId } = edit ? await replaceTrainingData(edit.trainingId, draft, userId) : await saveTraining(draft, userId);
@@ -595,7 +605,7 @@ export function NewTrainingForm({
   }
 
   /** Before saving files: has the same content been imported already? Then ask first. */
-  const checkThenSave = async () => {
+  const checkThenSave = async (patch: AsIs | null = null) => {
     const picked = [siusFile, ...scattFiles, hrLoaded]
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .map((x) => ({ fileName: x.file.name, sha: x.sha }));
@@ -606,15 +616,18 @@ export function NewTrainingForm({
       found = []; // the check is a courtesy; a failed lookup must not block saving
     }
     if (found.length) setDupes(found);
-    else void doSave();
+    else void doSave(patch);
   };
+
+  const proceed = (patch: AsIs | null = null) => (edit ? void doSave(patch) : void checkThenSave(patch));
 
   const onSave = () => {
     if (!disciplineId) return;
     const hasFinal = stage === 'finale' && finalDraft?.ok === true;
     if (!sius && !scatt && !hr && !hasFinal) setAskEmpty(true);
-    else if (edit) void doSave();
-    else void checkThenSave();
+    // Only a mismatch asks anything; counts that agree are saved as they are.
+    else if (sius && scatt && selection && (preview?.countMismatch ?? 0) !== 0) setAskAlign(true);
+    else proceed();
   };
 
   if (saved) {
@@ -668,6 +681,23 @@ export function NewTrainingForm({
             </p>
             <button type="button" onClick={() => void doSave()}>{t.dupYes}</button>
             <button type="button" className="button--quiet" onClick={() => setDupes(null)}>{t.emptyNo}</button>
+          </div>
+        ) : askAlign ? (
+          <div role="alertdialog" aria-label={t.alignAsk} className="strip-confirm">
+            <p>
+              {t.alignAsk} <MismatchText mismatch={preview?.countMismatch ?? 0} />
+            </p>
+            <button type="button" onClick={() => proceed(applyAsIs())}>{t.asIsSave}</button>
+            <button
+              type="button"
+              className="button--quiet"
+              onClick={() => {
+                setAskAlign(false);
+                document.getElementById('entry-align')?.scrollIntoView({ block: 'start' });
+              }}
+            >
+              {t.alignAdjust}
+            </button>
           </div>
         ) : askEmpty ? (
           <div role="alertdialog" aria-label={t.emptyConfirm} className="strip-confirm">
@@ -914,10 +944,6 @@ export function NewTrainingForm({
   const alignment =
     sius && scatt ? (
       <div className="align">
-        <div className="preview__state">
-          <FlagBadge state={confirmed ? 'confirmed' : 'proposed'} />
-          {confirmed && <span>{t.confirmedNote}</span>}
-        </div>
         <MatchSelector shots={scatt.shots} selection={selection} defaultN={expectedScattCount(shotTotal, missing)} onChange={changeSelection} />
         {selection && <MismatchNotice mismatch={preview?.countMismatch ?? 0} />}
         {firstUsable && (
@@ -952,10 +978,11 @@ export function NewTrainingForm({
             <small>{t.missingNone}</small>
           )}
         </fieldset>
-        {selection && (
-          <button type="button" onClick={() => setConfirmed(true)} disabled={confirmed || preview?.countMismatch !== 0}>
-            {t.confirm}
-          </button>
+        {selection && (preview?.countMismatch ?? 0) !== 0 && (
+          <div className="align__asis">
+            <button type="button" onClick={() => applyAsIs()}>{t.asIs}</button>
+            <small>{t.asIsHint}</small>
+          </div>
         )}
         <details>
           <summary>{t.skipTitle}</summary>
@@ -1011,6 +1038,13 @@ export function NewTrainingForm({
       </div>
     </form>
   );
+}
+
+type AsIs = { missingSius: number[]; ignoredIds: number[] };
+
+/** The mismatch in words, for the question asked on saving. */
+function MismatchText({ mismatch }: { mismatch: number }) {
+  return <>{mismatch > 0 ? t.mismatchMoreSius(mismatch) : t.mismatchMoreScatt(-mismatch)}</>;
 }
 
 /** The inbox knows a file's kind from its content; a SIUS report's kind is later read from its name, so the two must agree. */

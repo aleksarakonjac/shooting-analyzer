@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { alignMatch, expectedScattCount, matchPool, proposeSelection, selectMatchShots, storedMismatch, toMatchOnly } from '@/lib/alignment/align';
+import { alignMatch, expectedScattCount, matchPool, mergeAsIs, proposeSelection, selectMatchShots, storedMismatch, toMatchOnly } from '@/lib/alignment/align';
 import { decodeText } from '@/lib/parsers/decode';
 import { parseSiusCsv } from '@/lib/parsers/siusCsv';
 import { readScatt, type ScattShot } from '@/lib/parsers/scatt';
@@ -217,5 +217,28 @@ describe('storedMismatch (a saved match, as the report sees it)', () => {
   });
   it('is null without a selection (nothing to align)', () => {
     expect(storedMismatch(null, 60)).toBeNull();
+  });
+});
+
+describe('mergeAsIs', () => {
+  it('SCATT stopped halfway: the SIUS shots after it are recorded as missed by SCATT', () => {
+    const sel = selectMatchShots(all, { kind: 'last', n: 80, matchOnly: true }).slice(0, 50);
+    const r = mergeAsIs(sius, sel, [], []);
+    expect(r.missingSius).toEqual(Array.from({ length: 30 }, (_, i) => 51 + i));
+    const a = alignMatch(sius, sel, r.ignoredIds, r.missingSius);
+    expect(a.countMismatch).toBe(0);
+    expect(a.shots[49].scatt?.id).toBe(sel[49].id);
+  });
+
+  it('SCATT shots left over at the end are skipped', () => {
+    const sel = selectMatchShots(all, { kind: 'first', n: 83, matchOnly: true });
+    const r = mergeAsIs(sius, sel, [], []);
+    expect(r.ignoredIds).toEqual(sel.slice(80).map((s) => s.id));
+    expect(alignMatch(sius, sel, r.ignoredIds).countMismatch).toBe(0);
+  });
+
+  it('changes nothing when the counts agree', () => {
+    const sel = selectMatchShots(all, { kind: 'last', n: 80, matchOnly: true });
+    expect(mergeAsIs(sius, sel, [], [])).toEqual({ missingSius: [], ignoredIds: [] });
   });
 });

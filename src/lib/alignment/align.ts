@@ -130,3 +130,27 @@ export function storedMismatch(selection: StoredSelection | null, siusShots: num
   if (!selection) return null;
   return expectedScattCount(siusShots, selection.missingSius) - (selection.n - (selection.ignoredScattIds?.length ?? 0));
 }
+
+/**
+ * "Merge as it is": the SCATT shots pair in order from the first SIUS shot and the difference is recorded, so the
+ * counts agree. SIUS shots left without a SCATT shot (SCATT stopped halfway) are listed as missed by SCATT; SCATT
+ * shots left over at the end are skipped.
+ */
+export function mergeAsIs(
+  sius: ParsedSiusResult,
+  selected: ScattShot[],
+  ignoredIds: number[],
+  missingSius: number[] = [],
+): { missingSius: number[]; ignoredIds: number[] } {
+  const r = alignMatch(sius, selected, ignoredIds, missingSius);
+  if (r.countMismatch > 0) {
+    const unpaired = r.shots.filter((a) => !a.scatt && !a.missing).map((a) => a.order);
+    return { missingSius: [...missingSius, ...unpaired].sort((a, b) => a - b), ignoredIds };
+  }
+  if (r.countMismatch < 0) {
+    const ignore = new Set(ignoredIds);
+    const usable = [...selected].sort(byTime).filter((s) => !ignore.has(s.id));
+    return { missingSius, ignoredIds: [...ignoredIds, ...usable.slice(usable.length + r.countMismatch).map((s) => s.id)] };
+  }
+  return { missingSius, ignoredIds };
+}
