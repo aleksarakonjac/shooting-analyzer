@@ -1557,6 +1557,7 @@ a.audit__pager-link:hover { color: var(--ink); }
 .conf { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 50%; vertical-align: middle; margin-right: 2px; background: var(--ink); border: 1.5px solid var(--ink); }
 .conf--scatt { border-style: dashed; }
 .conf--arrow { border-style: dashed; opacity: 0.55; }
+.conf--ring { background: transparent; border-style: dashed; }
 
 /* The first shot of a series shows the break before it, quieter than the gaps between shots */
 .shots__break { color: var(--ink-muted); font-weight: 500; }
@@ -2072,10 +2073,20 @@ html[data-target-motion]::view-transition-old(root), html[data-target-motion]::v
 /* Phone (portrait bottom bar, landscape side bar): no room for a shooter's inbox in the bar, so it takes the header's plus
    spot (the bar keeps "Nova sesija"). */
 @media (max-width: 720px) and (orientation: portrait), (orientation: landscape) and (max-height: 520px) {
-  .shell[data-role='shooter'] .shell__nav > a[href='/sa-telefona'] { display: none; }
-  .ws__strip .dash__inbox { display: inline-flex; }
+  /* The bar has both "Nova sesija" and the inbox, so the header shows neither. */
   .ws__strip .dash__new { display: none; }
 }
+@media (max-width: 720px) and (orientation: portrait) {
+  .shell__nav > a[href='/sa-telefona'] { order: 5; }
+  .shell__account .shell__link { order: 6; }
+}
+/* The inbox icon and its count sit in spans inside the link: they never hide or restyle with the link's label. */
+.shell .shell__rail .shell__link .shell__icon,
+.shell[data-collapsed] .shell__rail .shell__link .shell__icon,
+.shell[data-collapsed] .shell__rail:hover .shell__link .shell__icon { display: inline-flex; max-width: none; opacity: 1; overflow: visible; }
+.shell .shell__rail .shell__link .badge,
+.shell[data-collapsed] .shell__rail .shell__link .badge,
+.shell[data-collapsed] .shell__rail:hover .shell__link .badge { display: inline-flex; max-width: none; opacity: 1; white-space: nowrap; overflow-wrap: normal; }
 
 /* Public homepage */
 .landing { min-height: 100dvh; display: grid; align-content: start; gap: var(--space-8); max-width: 60rem; margin: 0 auto; padding: max(var(--space-8), var(--safe-t)) max(var(--space-4), var(--safe-r)) max(var(--space-8), var(--safe-b)) max(var(--space-4), var(--safe-l)); background: var(--ground); }
@@ -2149,3 +2160,6 @@ html[data-target-motion]::view-transition-old(root), html[data-target-motion]::v
 .overview__line { margin: 0; color: var(--ink-muted); font-size: var(--fs-sm); }
 .overview__notes { margin: 0; padding-left: var(--space-3); border-left: 2px solid var(--rule-strong); color: var(--ink); font-size: var(--fs-md); white-space: pre-line; }
 .time-pane { display: grid; gap: var(--space-3); min-width: 0; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .shell .shell__rail .shell__link .badge { top: -4px; }
+}

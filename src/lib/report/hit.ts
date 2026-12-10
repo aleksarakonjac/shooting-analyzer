@@ -118,3 +118,36 @@ export function siusHitPoint(
   const r = (band.lo + band.hi) / 2;
   return { x: r * Math.cos((angle * Math.PI) / 180), y: r * Math.sin((angle * Math.PI) / 180), confidence: isMeasured(shot.direction) ? 'sius-angle' : 'arrow-only' };
 }
+
+export interface PlacedHit {
+  /** Where the hit is drawn: SIUS's hit. */
+  x: number;
+  y: number;
+  /** Where SCATT read it (the hit itself when there is no SCATT point). */
+  sx: number;
+  sy: number;
+  movedMm: number;
+  confidence: HitConfidence;
+}
+
+/**
+ * Where a shot is drawn on the overview target. SIUS's hit always: its measured position when it has one (SIUS
+ * Cloud), else SCATT's point set to SIUS's score and arrow, else the score and arrow alone. SCATT's own point is
+ * kept (sx, sy) so it can be drawn as an outline beside the hit.
+ */
+export function placeHit(
+  shot: { value: number; x: number | null; y: number | null; direction: string | null },
+  scatt: { x: number; y: number } | null,
+  decimal: boolean,
+  tg: ScattTarget,
+): PlacedHit | null {
+  if (scatt && shot.x !== null && shot.y !== null) {
+    return { x: shot.x, y: shot.y, sx: scatt.x, sy: scatt.y, movedMm: Math.hypot(shot.x - scatt.x, shot.y - scatt.y), confidence: 'sius' };
+  }
+  if (scatt) {
+    const c = correctHit(scatt, shot.value, decimal, tg, shot.direction);
+    return { x: c.x, y: c.y, sx: scatt.x, sy: scatt.y, movedMm: c.movedMm, confidence: c.confidence };
+  }
+  const p = siusHitPoint(shot, decimal, tg);
+  return p ? { x: p.x, y: p.y, sx: p.x, sy: p.y, movedMm: 0, confidence: p.confidence } : null;
+}

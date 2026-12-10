@@ -113,16 +113,12 @@ export function ShotsViewer({
     const rad = Math.max(3, (target.caliber / 2) * S);
     // Numbers only where the hit is big enough to hold the smallest one.
     const label = rad >= LABEL_MIN_PX * 0.8;
-    // Where SCATT read the hit when it differs from the SIUS-corrected one: a faint ring and a thin line, a hint on the aiming.
+    // Where SCATT read the hit, when it differs from the SIUS hit: its outline only, dashed. The hit itself is SIUS's.
     for (const s of shown) {
       if (s.movedMm < 0.05) continue;
-      g.globalAlpha = 0.55 * s.alpha;
-      g.beginPath();
-      g.moveTo(X(s.sx), Y(s.sy));
-      g.lineTo(X(s.x), Y(s.y));
+      g.globalAlpha = 0.7 * s.alpha;
       g.strokeStyle = hit;
-      g.lineWidth = 1;
-      g.stroke();
+      g.lineWidth = 1.25;
       g.beginPath();
       g.arc(X(s.sx), Y(s.sy), rad, 0, 2 * Math.PI);
       g.setLineDash([3, 3]);
@@ -215,6 +211,8 @@ export function ShotsViewer({
       </div>
       <p className="trace__legend trace__legend--conf">
         {/* Only the kinds this view has: a competition session (SIUS alone) shows one line, not three zeros. */}
+        {count('sius') > 0 && <span><i className="conf conf--verified" aria-hidden="true" /> {t.confSius} {count('sius')}</span>}
+        {shown.some((s) => s.movedMm >= 0.05) && <span><i className="conf conf--ring" aria-hidden="true" /> {t.confScattRing}</span>}
         {count('verified') > 0 && <span><i className="conf conf--verified" aria-hidden="true" /> {t.confVerified} {count('verified')}</span>}
         {count('sius-angle') > 0 && <span><i className="conf conf--verified" aria-hidden="true" /> {t.confAngle} {count('sius-angle')}</span>}
         {count('scatt-only') > 0 && <span><i className="conf conf--scatt" aria-hidden="true" /> {t.confScatt} {count('scatt-only')}</span>}

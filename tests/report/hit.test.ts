@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowAngle, correctHit, radiusBand } from '@/lib/report/hit';
+import { arrowAngle, correctHit, placeHit, radiusBand } from '@/lib/report/hit';
 import { decimalScore } from '@/lib/scatt/display';
 import { SCATT_TARGETS } from '@/lib/scatt/targets';
 
@@ -147,5 +147,22 @@ describe('siusHitPoint', async () => {
   it('nothing to place: no coordinates and no arrow, or a miss', () => {
     expect(siusHitPoint({ value: 9.5, x: null, y: null, direction: null }, true, tg)).toBeNull();
     expect(siusHitPoint({ value: 0, x: null, y: null, direction: '↑' }, true, tg)).toBeNull();
+  });
+});
+
+describe('placeHit', () => {
+  it('draws the SIUS-measured hit and keeps the SCATT point as its outline', () => {
+    const p = placeHit({ value: 10.2, x: 1, y: 2, direction: null }, { x: 1.3, y: 2.4 }, true, ar)!;
+    expect([p.x, p.y, p.sx, p.sy, p.confidence]).toEqual([1, 2, 1.3, 2.4, 'sius']);
+    expect(p.movedMm).toBeCloseTo(0.5, 6);
+  });
+  it('without a SIUS position sets the SCATT point to the SIUS score', () => {
+    const p = placeHit({ value: 10.9, x: null, y: null, direction: null }, { x: 2, y: 0 }, true, ar)!;
+    expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(0.25 + 1e-9);
+    expect([p.sx, p.sy]).toEqual([2, 0]);
+  });
+  it('without SCATT uses SIUS alone, no outline', () => {
+    const p = placeHit({ value: 10.0, x: 0.5, y: -0.5, direction: null }, null, true, ar)!;
+    expect([p.x, p.y, p.movedMm, p.confidence]).toEqual([0.5, -0.5, 0, 'sius']);
   });
 });

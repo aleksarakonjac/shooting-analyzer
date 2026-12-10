@@ -289,6 +289,7 @@ export const sr = {
     overviewScope: 'Prikaz pogodaka na meti',
     confVerified: 'Smer potvrđen SIUS strelicom',
     confScatt: 'Smer samo iz SCATT-a (nema strelice)',
+    confScattRing: 'SCATT pogodak',
     confAngle: 'Smer izmeren sa SIUS strelice (±1°)',
     confArrow: 'Smer po SIUS strelici (±22°)',
     confSius: 'Položaj izmeren na SIUS meti',

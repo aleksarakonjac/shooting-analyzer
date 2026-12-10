@@ -15,7 +15,7 @@ import { hrAvgOverShots } from '@/lib/report/derive';
 import { useHrSamples } from './useHrSamples';
 import { SeriesBoard } from './SeriesBoard';
 import { TargetNotes, TargetPlot, type ShotHole } from './TargetPlot';
-import { correctHit, siusHitPoint } from '@/lib/report/hit';
+import { placeHit } from '@/lib/report/hit';
 import { hrAt } from '@/lib/report/hrAt';
 import { readLastSession, writeLastSession } from '@/lib/report/lastSession';
 import { ShotNav } from './ShotNav';
@@ -305,13 +305,8 @@ function ReportBoard({
       view.series.flatMap((se) =>
         se.shots.flatMap((sh) => {
           const a = sh.scattId !== null ? byShot?.get(sh.scattId) : undefined;
-          if (a && !a.missed) {
-            // SCATT's point set against what SIUS measured; the SCATT point itself is kept for comparison.
-            const c = correctHit({ x: a.x, y: a.y }, sh.value, view.decimal, scattTarget, sh.direction);
-            return [{ n: sh.n, idx: sh.idx, series: se.idx, x: c.x, y: c.y, sx: a.x, sy: a.y, movedMm: c.movedMm, confidence: c.confidence }];
-          }
-          const p = siusHitPoint(sh, view.decimal, scattTarget);
-          return p ? [{ n: sh.n, idx: sh.idx, series: se.idx, x: p.x, y: p.y, sx: p.x, sy: p.y, movedMm: 0, confidence: p.confidence }] : [];
+          const p = placeHit(sh, a && !a.missed ? a : null, view.decimal, scattTarget);
+          return p ? [{ n: sh.n, idx: sh.idx, series: se.idx, ...p }] : [];
         }),
       ),
     [byShot, view, scattTarget],
