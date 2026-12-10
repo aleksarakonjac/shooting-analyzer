@@ -7,7 +7,11 @@ import { getSessionProfile } from '@/lib/auth/session';
 import { linkedShooters } from '@/lib/auth/linkedShooters';
 import { sr } from '@/lib/i18n/sr';
 import { periodRange } from '@/lib/stats/periodStats';
-import { shooterCard } from '@/lib/stats/coachCards';
+import { coachRow } from '@/lib/stats/coachCards';
+import { DISCIPLINES } from '@/lib/domain/disciplines';
+import { sessionPoints, type TrainingSummary } from '@/lib/stats/periodStats';
+import { waitingInbox } from '@/lib/inbox/waiting';
+import { LatestByDay, ShooterBoard, type BoardShooter, type LatestSession } from '@/components/coach/CoachBoard';
 import { SUMMARY_SELECT, toSummary, type SummaryRow } from '@/lib/stats/summaryQuery';
 import { createClient } from '@/lib/supabase/server';
 import { HOME } from '@/lib/routes';
@@ -19,8 +23,6 @@ export default function ShootersPage() {
     </Suspense>
   );
 }
-
-const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
 
 async function Body() {
   await connection();
@@ -56,9 +58,10 @@ async function Body() {
   const { from } = periodRange('month', now, profile.tz);
   const lastMonth = new Date(Date.parse(`${from}T12:00:00Z`) - 86_400_000);
   const since = periodRange('month', lastMonth, profile.tz).from;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: profile.tz }).format(now);
 
   const supabase = await createClient();
-  const [recent, newest] = await Promise.all([
+  const [recent, newest, waiting] = await Promise.all([
     supabase
       .from('trainings')
       .select(SUMMARY_SELECT)
@@ -66,67 +69,38 @@ async function Body() {
       .is('deleted_at', null)
       .gte('trained_on', since)
       .order('trained_on', { ascending: false }),
-    // Light query: latest trainings across shooters, also the newest date per shooter.
+    // The newest sessions across shooters: the feed, each shooter's newest session and the trend before this month.
     supabase
       .from('trainings')
-      .select('id,name,trained_on,shooter_id')
+      .select(SUMMARY_SELECT)
       .in('shooter_id', ids)
       .is('deleted_at', null)
       .order('trained_on', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(200),
+    waitingInbox(ids),
   ]);
-  const rows = ((recent.data ?? []) as unknown as SummaryRow[]).map((r) => ({ shooterId: r.shooter_id, s: toSummary(r) }));
-  const latest = (newest.data ?? []) as { id: string; name: string; trained_on: string; shooter_id: string }[];
+  const byId = new Map<string, { shooterId: string; s: TrainingSummary }>();
+  for (const r of [...((recent.data ?? []) as unknown as SummaryRow[]), ...((newest.data ?? []) as unknown as SummaryRow[])]) {
+    if (!byId.has(r.id)) byId.set(r.id, { shooterId: r.shooter_id, s: toSummary(r) });
+  }
+  const all = [...byId.values()];
   const nameOf = new Map(shooters.map((s) => [s.id, s.name]));
 
-  const cards = (
-    <ul className="coach__cards">
-      {shooters.map((sh) => {
-        const card = shooterCard(rows.filter((r) => r.shooterId === sh.id).map((r) => r.s), now, profile.tz);
-        const last = latest.find((l) => l.shooter_id === sh.id)?.trained_on ?? null;
-        return (
-          <li key={sh.id} className="coach__card" data-testid="shooter-card">
-            <Link href={`/strelci/${sh.id}`}>
-              <strong className="coach__name">{sh.name}</strong>
-              <span className="coach__meta">
-                {t.lastTraining}: <span className="num">{last ?? t.noTrainings}</span>
-              </span>
-              <span className="coach__meta">
-                {t.thisMonth}: <span className="num">{card.trainingsThisMonth}</span> {t.trainingsCount}
-              </span>
-              <span className="coach__score">
-                <span className="coach__label">{t.avgSeries}</span>
-                <strong className="num">{card.avgSeries === null ? t.noValue : card.avgSeries.toFixed(1)}</strong>
-                {card.delta !== null && (
-                  <small className="num coach__delta" data-testid="card-delta" data-sign={card.delta > 0 ? 'up' : card.delta < 0 ? 'down' : 'flat'} title={t.deltaLabel}>
-                    {signed(card.delta)}
-                  </small>
-                )}
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  const board: BoardShooter[] = shooters.map((sh) => ({
+    id: sh.id,
+    name: sh.name,
+    row: coachRow(all.filter((r) => r.shooterId === sh.id).map((r) => r.s), now, profile.tz),
+    waiting: waiting.filter((w) => w.shooterId === sh.id).length,
+  }));
+  // Who trained last comes first; shooters without a session at the end, by name.
+  board.sort((a, b) => (b.row.lastTrainedOn ?? '').localeCompare(a.row.lastTrainedOn ?? '') || a.name.localeCompare(b.name, 'sr'));
 
-  const latestList =
-    latest.length === 0 ? (
-      <p className="panel__empty">{t.latestEmpty}</p>
-    ) : (
-      <ul className="dash__list">
-        {latest.slice(0, 12).map((l) => (
-          <li key={l.id}>
-            <Link href={`/trening/${l.id}`}>
-              <span className="num dash__date">{l.trained_on.slice(8, 10)}.{l.trained_on.slice(5, 7)}.</span>
-              <span className="dash__name">{l.name}</span>
-              <span className="dash__who">{nameOf.get(l.shooter_id)}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    );
+  const feed: LatestSession[] = ((newest.data ?? []) as unknown as SummaryRow[]).slice(0, 20).map((r) => {
+    const s = toSummary(r);
+    const point = sessionPoints([s], s.discipline)[0];
+    return { id: s.id, name: s.name, trainedOn: s.trainedOn, shooterName: nameOf.get(r.shooter_id) ?? '', total: point?.total ?? null, decimal: DISCIPLINES[s.discipline].decimal };
+  });
 
   return (
     <Workspace
@@ -134,8 +108,8 @@ async function Body() {
       strip={strip}
       rows={6}
       panels={[
-        { id: 'shooters', title: t.shootersPanel, range: t.count(shooters.length), col: '1 / 8', row: '1 / 7', children: cards },
-        { id: 'latest', title: t.latestTitle, col: '8 / 13', row: '1 / 7', flush: true, children: latestList },
+        { id: 'shooters', title: t.shootersPanel, range: t.count(shooters.length), col: '1 / 9', row: '1 / 7', flush: true, children: <ShooterBoard shooters={board} /> },
+        { id: 'latest', title: t.latestTitle, col: '9 / 13', row: '1 / 7', flush: true, children: <LatestByDay sessions={feed} today={today} /> },
       ]}
     />
   );

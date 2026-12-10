@@ -232,7 +232,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .panel[data-side][data-closed] { display: none; }
   .panel[data-side] { width: auto; margin-left: 0; box-shadow: none; border-left: 0; }
   .ws { height: auto; min-height: 100dvh; }
-  .ws__grid { --ws-cols: 2; grid-auto-rows: minmax(20rem, auto); }
+  /* The page's own columns and rows come inline (style="--ws-cols…"), which beats a stylesheet: override the result. */
+  .ws__grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: minmax(20rem, auto); }
   .ws__grid > .panel { grid-column: auto / span 1 !important; grid-row: auto !important; }
   .ws__grid > .panel[data-wide] { grid-column: 1 / -1 !important; }
 }
@@ -523,19 +524,101 @@ input[type='file']::file-selector-button { font: inherit; font-weight: 700; marg
 .dash__who { color: var(--ink-muted); font-size: var(--fs-sm); text-align: right; }
 .dash__list strong { font-family: var(--font-display); font-weight: 800; font-size: var(--fs-xl); }
 
-.coach__cards { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
-.coach__card a {
-  display: grid; gap: var(--space-1); padding: var(--space-4); height: 100%;
-  border: 1px solid var(--rule-strong); border-radius: var(--radius); color: var(--ink); text-decoration: none;
-  background: var(--panel-sunk); font-variant-numeric: tabular-nums;
-  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
+/* Coach board: one broadcast row per shooter. Wide: a table; narrow (the panel, not the screen): stacked rows. */
+.cboard {
+  list-style: none; padding: 0; margin: 0; container-type: inline-size; font-variant-numeric: tabular-nums;
+  display: grid; column-gap: var(--space-5);
+  grid-template-columns: [who] minmax(9rem, 1fr) repeat(4, max-content) 96px max-content;
 }
-.coach__card a:hover { background: var(--panel-raised); border-color: var(--ink-faint); }
-.coach__name { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; text-transform: uppercase; line-height: 1.05; margin-bottom: var(--space-1); }
-.coach__meta { color: var(--ink-muted); font-size: var(--fs-md); }
-.coach__score { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-2); }
-.coach__label { color: var(--ink-muted); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.coach__score strong { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; line-height: 1; }
+/* Every row shares the board's columns, so a column lines up under its heading whatever its widest value. */
+.cboard__head, .cboard__row {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+  padding: 0 var(--space-4);
+}
+.cboard__head > span { white-space: nowrap; }
+.cboard__head {
+  min-height: 2.25rem; border-bottom: 1px solid var(--rule-strong);
+  color: var(--ink-faint); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.cboard__row { min-height: 4rem; padding-block: var(--space-2); border-bottom: 1px solid var(--rule); transition: background var(--dur) var(--ease-out); }
+.cboard__row:hover { background: var(--panel-raised); }
+.cboard__num { text-align: right; justify-self: end; }
+.cboard__who { display: grid; gap: 2px; min-width: 0; }
+.cboard__name {
+  font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; line-height: 1.05; text-transform: uppercase;
+  color: var(--ink); text-decoration: none; overflow-wrap: anywhere;
+}
+.cboard__name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cboard__sub { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); color: var(--ink-muted); font-size: var(--fs-sm); }
+.cboard__waiting { color: var(--proposed); font-weight: 700; text-decoration: none; border-bottom: 1px dashed currentColor; }
+.cboard__waiting:hover { color: var(--ink); }
+.cboard__last a { display: grid; color: var(--ink); text-decoration: none; line-height: 1.2; }
+.cboard__last a .num { font-weight: 700; }
+.cboard__last a:hover .num { text-decoration: underline; text-underline-offset: 3px; }
+.cboard__ago { color: var(--ink-muted); font-size: var(--fs-sm); }
+.cboard__ago[data-quiet] { color: var(--danger); font-weight: 700; }
+.cboard__none { color: var(--ink-faint); }
+.cboard__fig { display: grid; justify-items: end; line-height: 1.1; }
+.cboard__fig strong { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; }
+.cboard__fig small { color: var(--ink-muted); font-size: var(--fs-xs); }
+.cboard__fig small.coach__delta { font-size: var(--fs-xs); }
+.cboard__spark { color: var(--data); display: flex; }
+.cboard__trend { display: block; }
+.cboard__trend--none { width: 96px; height: 28px; border-bottom: 1px dashed var(--rule-strong); transform: translateY(-14px); }
+.cboard__act { justify-self: end; }
+.cboard__new { white-space: nowrap; gap: var(--space-1); }
+
+@container (max-width: 46rem) {
+  .cboard { display: block; }
+  .cboard__head { display: none; }
+  .cboard__row {
+    display: grid; align-items: start; column-gap: var(--space-3);
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    grid-template-areas: 'who who who act' 'last score avg spark';
+    row-gap: var(--space-3); padding-block: var(--space-3);
+  }
+  .cboard__who { grid-area: who; }
+  .cboard__act { grid-area: act; align-self: start; }
+  .cboard__last { grid-area: last; }
+  .cboard__fig:nth-child(3) { grid-area: score; }
+  .cboard__fig:nth-child(4) { display: none; }
+  .cboard__fig:nth-child(5) { grid-area: avg; }
+  .cboard__spark { grid-area: spark; align-self: end; }
+  .cboard__num { justify-self: start; text-align: left; }
+  .cboard__fig { justify-items: start; }
+  .cboard__last::before, .cboard__fig::before {
+    content: attr(data-label); display: block; margin-bottom: 2px;
+    color: var(--ink-faint); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cboard__fig { display: grid; }
+}
+@container (max-width: 24rem) {
+  .cboard__row { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; grid-template-areas: 'who who who act' 'last score avg avg'; }
+  .cboard__spark { display: none; }
+  .cboard__new-label { display: none; }
+}
+
+/* The newest sessions across shooters, under a date rule. */
+.cfeed { display: grid; font-variant-numeric: tabular-nums; }
+.cfeed__date {
+  display: flex; align-items: baseline; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-4);
+  background: var(--panel-sunk); border-bottom: 1px solid var(--rule-strong);
+  font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted);
+}
+.cfeed__date .num { color: var(--ink); }
+.cfeed__rel { color: var(--data); }
+.cfeed__list { list-style: none; padding: 0; margin: 0; }
+.cfeed__list a {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  min-height: 3.25rem; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--rule);
+  color: var(--ink); text-decoration: none; transition: background var(--dur) var(--ease-out);
+}
+.cfeed__list a:hover { background: var(--panel-raised); }
+.cfeed__list a:focus-visible { outline-offset: -2px; }
+.cfeed__main { display: grid; min-width: 0; }
+.cfeed__who { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfeed__name { color: var(--ink-muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfeed__score { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; }
 .coach__delta { font-weight: 700; font-size: var(--fs-sm); }
 .coach__delta[data-sign='up'] { color: var(--data); }
 .coach__delta[data-sign='down'] { color: var(--danger); }

@@ -1,5 +1,5 @@
 import type { DisciplineId } from '@/lib/domain/types';
-import { periodRange, periodStats, type TrainingSummary } from './periodStats';
+import { periodRange, periodStats, sessionPoints, type TrainingSummary } from './periodStats';
 
 export interface ShooterCard {
   /** Date of the newest training, YYYY-MM-DD. */
@@ -36,5 +36,38 @@ export function shooterCard(trainings: TrainingSummary[], now: Date, tz: string)
     trainingsThisMonth: current.trainings,
     avgSeries: current.avgSeries,
     delta,
+  };
+}
+
+export interface CoachRow extends ShooterCard {
+  /** The newest session, to open it straight from the board. */
+  last: { id: string; name: string; trainedOn: string; total: number | null } | null;
+  /** Average series of the latest sessions of the same discipline, oldest first (at most `TREND_N`). */
+  trend: number[];
+  /** Whole days since the newest session (0 = today), null without one. */
+  daysSince: number | null;
+}
+
+export const TREND_N = 10;
+
+const dayMs = (date: string) => Date.parse(`${date}T00:00:00Z`);
+
+/**
+ * One shooter's row on the coach's board: the card figures (this month in the newest discipline), the newest session
+ * with its total, and the trend of the latest sessions in that discipline. `trainings` may reach further back than
+ * the month: the trend and the newest session read all of them, the month figures only their period.
+ */
+export function coachRow(trainings: TrainingSummary[], now: Date, tz: string): CoachRow {
+  const card = shooterCard(trainings, now, tz);
+  if (!card.discipline || !card.lastTrainedOn) return { ...card, last: null, trend: [], daysSince: null };
+  const points = sessionPoints(trainings, card.discipline);
+  const newest = points[points.length - 1];
+  if (!newest) return { ...card, last: null, trend: [], daysSince: null };
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now);
+  return {
+    ...card,
+    last: { id: newest.id, name: newest.name, trainedOn: newest.trainedOn, total: newest.total },
+    trend: points.slice(-TREND_N).flatMap((p) => (p.avgSeries === null ? [] : [p.avgSeries])),
+    daysSince: Math.max(0, Math.round((dayMs(today) - dayMs(card.lastTrainedOn)) / 86_400_000)),
   };
 }

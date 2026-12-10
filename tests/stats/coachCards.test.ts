@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shooterCard } from '@/lib/stats/coachCards';
+import { TREND_N, coachRow, shooterCard } from '@/lib/stats/coachCards';
 import type { TrainingSummary } from '@/lib/stats/periodStats';
 
 const TZ = 'Europe/Belgrade';
@@ -62,5 +62,28 @@ describe('shooterCard', () => {
   it('handles January (previous month is December of last year)', () => {
     const card = shooterCard([training('2027-01-10', 105), training('2026-12-10', 100)], new Date('2027-01-20T10:00:00Z'), TZ);
     expect(card.delta).toBe(5);
+  });
+});
+
+describe('coachRow', () => {
+  it('is empty for a shooter without trainings', () => {
+    const row = coachRow([], NOW, TZ);
+    expect(row.last).toBeNull();
+    expect(row.trend).toEqual([]);
+    expect(row.daysSince).toBeNull();
+  });
+
+  it('takes the newest session, the trend oldest first and the days since', () => {
+    const row = coachRow([training('2026-10-21', 104), training('2026-10-07', 102), training('2026-09-15', 100)], NOW, TZ);
+    expect(row.last).toMatchObject({ id: '2026-10-21', trainedOn: '2026-10-21', total: 104 });
+    expect(row.trend).toEqual([100, 102, 104]);
+    expect(row.daysSince).toBe(7);
+  });
+
+  it('keeps only the last sessions in the trend', () => {
+    const many = Array.from({ length: TREND_N + 3 }, (_, i) => training(`2026-10-${String(i + 1).padStart(2, '0')}`, 90 + i));
+    const row = coachRow(many, NOW, TZ);
+    expect(row.trend).toHaveLength(TREND_N);
+    expect(row.trend[row.trend.length - 1]).toBe(90 + TREND_N + 2);
   });
 });
