@@ -275,6 +275,13 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
       canEdit={canEdit}
       replayPrefs={replayPrefs}
       commentsEnabled={commentsEnabled}
+      info={{
+        startedAt: tr.started_at,
+        endedAt: tr.ended_at,
+        notes: tr.notes,
+        place: tr.place,
+        label: [cfg.nameSr, sessionLabel, tr.events?.name].filter(Boolean).join(' · '),
+      }}
     />
   );
 }
