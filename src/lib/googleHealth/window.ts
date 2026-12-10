@@ -35,21 +35,32 @@ const overlaps = (a: Span, w: Workout) => w.startMs < a.toMs && w.endMs > a.from
 const asSpan = (w: Workout): Span => ({ fromMs: w.startMs, toMs: w.endMs });
 const longest = (ws: Workout[]) => ws.reduce<Workout | null>((best, w) => (!best || w.endMs - w.startMs > best.endMs - best.startMs ? w : best), null);
 
+const union = (a: Span, b: Span): Span => ({ fromMs: Math.min(a.fromMs, b.fromMs), toMs: Math.max(a.toMs, b.toMs) });
+
 /**
- * What counts as the match (shots first, then a SHOOTING workout, then the entered times) and which stretch of
- * pulse to read for it: the match with a margin, joined with the workout and the entered times, at most 6 h.
+ * What counts as the match and which stretch of pulse to read for it. The SHOOTING workout logged on the watch
+ * (Google Health) comes first: the training is surely inside it. With shots, the workout that holds them (the
+ * caller has already put the shots on the watch's clock, see clockShift); the match is then the workout, widened
+ * by any shot that falls just outside (the workout is started by hand). Without a fitting workout the shots, then
+ * the entered times. Each shot then takes the pulse of its own moment (SCATT time), so the window only needs to hold
+ * them all. The pulse read is the match with a margin either side, at most 6 h.
  */
 export function chooseWindows({ shots, workouts, training, isCoach }: WindowInput): WindowResult {
   const times = isCoach ? null : training;
   let match: Span;
   let source: 'shots' | 'workout' | 'training';
   let workout: Workout | null;
-  if (shots) {
+  const withShots = shots ? longest(workouts.filter((w) => overlaps(shots, w))) : null;
+  if (withShots) {
+    workout = withShots;
+    match = union(asSpan(withShots), shots!);
+    source = 'workout';
+  } else if (shots) {
     match = shots;
     source = 'shots';
-    workout = longest(workouts.filter((w) => overlaps(shots, w)));
+    workout = null;
   } else if (workouts.length > 0) {
-    workout = (training && longest(workouts.filter((w) => overlaps(training, w)))) || longest(workouts);
+    workout = (times && longest(workouts.filter((w) => overlaps(times, w)))) || longest(workouts);
     match = asSpan(workout!);
     source = 'workout';
   } else if (times) {
@@ -60,9 +71,9 @@ export function chooseWindows({ shots, workouts, training, isCoach }: WindowInpu
     return { ok: false, error: 'no_window' };
   }
 
+  // Typed times only widen the read when nothing better frames the training.
   const parts: Span[] = [{ fromMs: match.fromMs - MARGIN_MS, toMs: match.toMs + MARGIN_MS }];
-  if (workout) parts.push(asSpan(workout));
-  if (times) parts.push(times);
+  if (source === 'shots' && times) parts.push(times);
   let fetch: Span = { fromMs: Math.min(...parts.map((p) => p.fromMs)), toMs: Math.max(...parts.map((p) => p.toMs)) };
   if (fetch.toMs - fetch.fromMs > MAX_FETCH_MS) {
     const mid = (match.fromMs + match.toMs) / 2;

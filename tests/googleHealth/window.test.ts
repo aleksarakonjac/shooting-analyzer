@@ -6,9 +6,19 @@ const span = (a: number, b: number): Span => ({ fromMs: a, toMs: b });
 const wo = (id: string, a: number, b: number): Workout => ({ id, startMs: a, endMs: b });
 
 describe('chooseWindows', () => {
-  it('shots win over workout and training', () => {
+  it('the SHOOTING workout that holds the shots comes first; typed times do not widen it', () => {
     const r = chooseWindows({ shots: span(at(10), at(11)), workouts: [wo('w', at(9, 30), at(11, 30))], training: span(at(9), at(12)), isCoach: false });
-    expect(r).toEqual({ ok: true, source: 'shots', match: span(at(10), at(11)), fetch: span(at(9), at(12)), workout: wo('w', at(9, 30), at(11, 30)) });
+    expect(r).toEqual({ ok: true, source: 'workout', match: span(at(9, 30), at(11, 30)), fetch: span(at(9, 10), at(11, 50)), workout: wo('w', at(9, 30), at(11, 30)) });
+  });
+
+  it('a shot just outside the workout (started by hand) widens the match', () => {
+    const r = chooseWindows({ shots: span(at(9, 58), at(11, 3)), workouts: [wo('w', at(10), at(11))], training: null, isCoach: false });
+    expect(r).toMatchObject({ ok: true, source: 'workout', match: span(at(9, 58), at(11, 3)) });
+  });
+
+  it('shots with no workout around them stay the match, with the typed times', () => {
+    const r = chooseWindows({ shots: span(at(10), at(11)), workouts: [wo('other', at(15), at(16))], training: span(at(9), at(12)), isCoach: false });
+    expect(r).toEqual({ ok: true, source: 'shots', match: span(at(10), at(11)), fetch: span(at(9), at(12)), workout: null });
   });
 
   it('uses the workout when there are no shots', () => {
