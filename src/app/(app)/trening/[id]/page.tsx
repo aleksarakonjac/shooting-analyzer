@@ -141,8 +141,21 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
     hr: hrRef ? { offsetS: Math.round(Number(hrRef.offset_ms ?? 0) / 1000), zone: hrRef.zone ?? null } : null,
   };
 
+  const showDiscipline = !hasOwnName || !tr.name.includes(cfg.nameSr);
   const menu = (
     <MoreMenu>
+      {(showDiscipline || sessionLabel || tr.events) && (
+        <ul className="more__facts">
+          {showDiscipline && <li>{cfg.nameSr}</li>}
+          {(sessionLabel || tr.events) && (
+            <li>
+              <TrophyIcon />
+              {sessionLabel && <span>{sessionLabel}</span>}
+              {tr.events && <Link href={`/dogadjaj/${tr.events.id}`}>{tr.events.name}</Link>}
+            </li>
+          )}
+        </ul>
+      )}
       <section aria-labelledby="info-title" className="more__section">
         <h3 id="info-title" className="more__title">{t.info}</h3>
         <ul className="more__files">
@@ -184,10 +197,11 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
               {tz !== viewerTz && <span className="ws__facts-muted">{tz.split('/').pop()?.replace(/_/g, ' ')}</span>}
             </li>
           )}
-          {(!hasOwnName || !tr.name.includes(cfg.nameSr)) && <li>{cfg.nameSr}</li>}
-          {tr.place && <li><PinIcon />{tr.place}</li>}
+          {tr.place && <li className="ws__facts-place"><PinIcon /><span>{tr.place}</span></li>}
+          {/* On a phone the header keeps to one line of facts; these two are in the ⋯ menu there. */}
+          {showDiscipline && <li className="ws__facts-extra">{cfg.nameSr}</li>}
           {(sessionLabel || tr.events) && (
-            <li>
+            <li className="ws__facts-extra">
               <TrophyIcon />
               {sessionLabel && <span>{sessionLabel}</span>}
               {tr.events && (

@@ -733,6 +733,7 @@ input[type='file']::file-selector-button { font: inherit; font-weight: 700; marg
 .match-selector { border: 0; padding: 0; margin: 0; }
 .match-selector legend { font-weight: 600; font-size: var(--fs-sm); color: var(--ink-muted); padding: 0; margin-bottom: var(--space-2); }
 .match-selector__nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.align__asis { display: grid; gap: var(--space-1); justify-items: start; }
 .align__missing { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .align__missing li { display: inline-flex; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
 .check { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 500; font-size: var(--fs-md); }
@@ -1740,45 +1741,52 @@ button.hr-align__toggle:hover:not(:disabled) { color: var(--ink); background: va
   .ws__strip .dash__side-toggle { padding: 0 var(--space-2); }
 }
 
-/* Session page, phone held upright: a compact board header in columns. The name on the left (up to three lines),
-   the facts in their own column beside it (one per line: when, where, the event), and a narrow column of figure
-   and tools: the total on top, the flag, the series switch and the menu under it. No fades, no sideways scroll. */
+/* Session page, phone held upright: a two-line header. Line one: the name, the total and the menu. Line two: when
+   and where on one line, and the series switch with its label. The discipline and the event are in the ⋯ menu. */
 @media (max-width: 720px) and (orientation: portrait) {
   .ws__strip:has(.ws__head--session) {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto auto auto; grid-template-rows: auto auto;
-    align-items: center; column-gap: var(--space-1); row-gap: var(--space-1); padding: var(--space-2) var(--space-3);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-rows: auto auto;
+    align-items: center; column-gap: var(--space-2); row-gap: var(--space-1); padding: var(--space-2) var(--space-3);
   }
   .ws__strip:has(.ws__head--session) > .ws__head--session, .ws__strip:has(.ws__head--session) > .ws__strip-end { display: contents; }
   .ws__strip:has(.ws__head--session) .ws__title--session {
-    grid-column: 1; grid-row: 1 / 3; align-self: center; font-size: var(--fs-lg); line-height: 1.1; white-space: normal;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
-    max-height: 3.15em; /* clips the accents of a hidden fourth line (Š, Ž) */
+    grid-column: 1; grid-row: 1; font-size: var(--fs-lg); line-height: 1.2; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ws__strip:has(.ws__head--session) .ws__facts {
-    grid-column: 2; grid-row: 1 / 3; align-self: stretch; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: center;
-    gap: 2px; padding-left: var(--space-2); margin: 0 var(--space-2) 0 var(--space-1); border-left: 1px solid var(--rule-strong); font-size: var(--fs-xs); min-width: 0;
+    grid-column: 1; grid-row: 2; flex-wrap: nowrap; overflow: hidden; min-width: 0; font-size: var(--fs-xs); gap: 0;
   }
-  .ws__strip:has(.ws__head--session) .ws__facts > li { padding: 0; border: 0; gap: var(--space-1); max-width: 100%; min-width: 0; }
-  .ws__strip:has(.ws__head--session) .ws__facts > li > span:last-child,
-  .ws__strip:has(.ws__head--session) .ws__facts > li > a { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .ws__strip:has(.ws__head--session) .ws__facts > li { overflow: hidden; text-overflow: ellipsis; }
+  /* No name of its own: the facts take its place on the first line. */
+  .ws__strip:has(.ws__head--session):not(:has(.ws__title--session)) .ws__facts { grid-row: 1 / 3; }
+  .ws__strip:has(.ws__head--session) .ws__facts > li { padding: 0 var(--space-2); gap: var(--space-1); flex: none; }
+  .ws__strip:has(.ws__head--session) .ws__facts > li:first-child { padding-left: 0; }
+  /* Date and time stay whole; the place gives way. */
+  .ws__strip:has(.ws__head--session) .ws__facts > .ws__facts-place { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .ws__strip:has(.ws__head--session) .ws__facts > li > :last-child { overflow: hidden; text-overflow: ellipsis; }
   .ws__strip:has(.ws__head--session) .ws__facts svg { width: 12px; height: 12px; }
-  .ws__strip:has(.ws__head--session) .ws__score { grid-column: 3 / 6; grid-row: 1; justify-self: stretch; }
+  .ws__strip:has(.ws__head--session) .ws__facts-extra { display: none; }
+  .ws__strip:has(.ws__head--session) > .align-state { grid-column: 2; grid-row: 1; }
+  .ws__strip:has(.ws__head--session) .ws__score { grid-column: 3; grid-row: 1; }
   /* The total: a small white bug, not a block. */
-  .ws__strip:has(.ws__head--session) .ws__score .lane-plate { width: 100%; justify-content: center; height: 1.875rem; padding: 0 var(--space-2); gap: var(--space-1); }
+  .ws__strip:has(.ws__head--session) .ws__score .lane-plate { justify-content: center; height: 1.875rem; padding: 0 var(--space-2); gap: var(--space-1); }
   .ws__strip:has(.ws__head--session) .ws__score .lane-plate__label { display: none; }
   .ws__strip:has(.ws__head--session) .ws__score .lane-plate__value { font-size: var(--fs-lg); }
-  .ws__strip:has(.ws__head--session) > .align-state { grid-column: 3; grid-row: 2; }
-  .ws__strip:has(.ws__head--session) .ws__slot { grid-column: 4; grid-row: 2; margin: 0; align-self: center; }
-  .ws__strip:has(.ws__head--session) .more__trigger { grid-column: 5; grid-row: 2; }
+  .ws__strip:has(.ws__head--session) .more__trigger { grid-column: 4; grid-row: 1; }
+  .ws__strip:has(.ws__head--session) .ws__slot { grid-column: 2 / 5; grid-row: 2; justify-self: end; margin: 0; align-self: center; }
   .ws__strip:has(.ws__head--session) > [role='alert'] { grid-column: 1 / -1; grid-row: 3; }
-  /* The small controls of the tool row: 1.875rem squares, the same height as the total above them. */
   .ws__strip:has(.ws__head--session) .flag-badge--action,
-  .ws__strip:has(.ws__head--session) .more__trigger,
-  .ws__strip:has(.ws__head--session) .ws__toggle { min-height: 1.875rem; height: 1.875rem; min-width: 1.875rem; width: 1.875rem; padding: 0; justify-content: center; }
+  .ws__strip:has(.ws__head--session) .more__trigger { min-height: 1.875rem; height: 1.875rem; min-width: 1.875rem; width: 1.875rem; padding: 0; justify-content: center; }
   .ws__strip:has(.ws__head--session) .flag-badge--action .flag-badge__rest,
-  .ws__strip:has(.ws__head--session) .flag-badge--action .flag-badge__hover,
-  .ws__strip:has(.ws__head--session) .ws__toggle-label { display: none; }
+  .ws__strip:has(.ws__head--session) .flag-badge--action .flag-badge__hover { display: none; }
+  /* The series switch keeps its words: an icon alone did not say what it does. */
+  .ws__strip:has(.ws__head--session) .ws__toggle { min-height: 1.75rem; height: 1.75rem; padding: 0 var(--space-2); font-size: var(--fs-xs); }
+}
+/* What the phone header leaves out (discipline, event), at the top of the ⋯ menu; elsewhere the header shows it. */
+.more__facts { display: none; }
+@media (max-width: 720px) and (orientation: portrait) {
+  .more__facts { display: grid; gap: var(--space-1); margin: 0; padding: 0 0 var(--space-3); list-style: none; border-bottom: 1px solid var(--rule); color: var(--ink-muted); }
+  .more__facts li { display: flex; align-items: center; gap: var(--space-2); }
+  .more__facts a { color: var(--data); }
 }
 
 /* Expand / collapse all series: in the page header, left of the total, on a phone only (desktop has it in the panel header) */
